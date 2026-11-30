@@ -284,8 +284,11 @@ export default async function Campanhas({ searchParams }: { searchParams: Promis
                 <div><span>Visitas</span><b>{inteiro(l.lp_views)}</b></div>
                 <div><span>Conexão</span><b className={corConexao(m.conexao)}>{m.conexao != null ? pct(l.lp_views, l.cliques_link, 0) : "—"}</b></div>
                 <div><span>IC</span><b>{inteiro(l.checkouts)}</b></div>
+                <div><span>Custo/IC</span><b>{m.cpi != null ? brl(m.cpi) : "—"}</b></div>
+                <div><span>Custo/visita</span><b>{m.cpv != null ? brl(m.cpv) : "—"}</b></div>
                 <div><span>CPC</span><b>{m.cpc != null ? brl(m.cpc) : "—"}</b></div>
                 <div><span>CTR</span><b>{m.ctr != null ? pct(l.cliques_link, l.impressoes, 2) : "—"}</b></div>
+                <div><span>CPM</span><b>{m.cpm != null ? brl(m.cpm) : "—"}</b></div>
               </div>
             </div>
           );
