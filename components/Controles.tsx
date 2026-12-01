@@ -135,3 +135,47 @@ export function EditaOrcamento({ id, valor, tipo }: { id: string; valor: number;
     </span>
   );
 }
+
+/** Caixa "voltar o orçamento para R$ X às HH:MM todo dia" (regra automática). */
+export function RegraOrcamento({
+  id, ativo, valor, hora, ultimo,
+}: { id: string; ativo: boolean; valor: number; hora: string; ultimo?: { dia: string; ok: boolean; msg: string } | null }) {
+  const router = useRouter();
+  const [on, setOn] = useState(ativo);
+  const [carregando, setCarregando] = useState(false);
+  const [erro, setErro] = useState("");
+
+  const alternar = async () => {
+    setCarregando(true);
+    setErro("");
+    try {
+      const r = await fetch("/api/regras", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, ativo: !on, valor, hora }),
+      });
+      const j = await r.json().catch(() => ({ ok: false, erro: "erro de rede" }));
+      if (!j.ok) throw new Error(j.erro || "falhou");
+      setOn(!on);
+      router.refresh();
+    } catch (e: any) {
+      setErro(e.message);
+    } finally {
+      setCarregando(false);
+    }
+  };
+
+  const titulo = ultimo
+    ? `Última execução: ${ultimo.dia.split("-").reverse().join("/")} — ${ultimo.ok ? "ok" : "erro: " + ultimo.msg}`
+    : "Todo dia, nesse horário, o orçamento diário volta para esse valor automaticamente";
+  return (
+    <span className="regra">
+      <label className={`regra-caixa${on ? " on" : ""}${carregando ? " carregando" : ""}`} title={titulo}>
+        <input type="checkbox" checked={on} disabled={carregando} onChange={alternar} />
+        ⏰ {hora} → {brl(valor)}
+        {on && ultimo && !ultimo.ok && <b className="vermelho"> ⚠</b>}
+      </label>
+      {erro && <span className="ctrl-erro">{erro}</span>}
+    </span>
+  );
+}

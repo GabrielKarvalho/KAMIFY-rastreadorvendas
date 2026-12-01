@@ -6,7 +6,8 @@ import Topbar from "@/components/Topbar";
 import AvisoMeta from "@/components/AvisoMeta";
 import { contexto, filtroAds, filtroVendas, impostoPct } from "@/lib/consultas";
 import { STATUS_META } from "@/lib/meta-ads";
-import { ChaveStatus, EditaOrcamento } from "@/components/Controles";
+import { ChaveStatus, EditaOrcamento, RegraOrcamento } from "@/components/Controles";
+import { REGRA_HORA_PADRAO, REGRA_VALOR_PADRAO } from "@/lib/regras";
 import FiltrosCampanhas from "@/components/FiltrosCampanhas";
 import ProdutoCampanhas from "@/components/ProdutoCampanhas";
 import { brl, intervalo, inteiro, linkCom, num, pct, vezes, type SP } from "@/lib/filtros";
@@ -21,8 +22,9 @@ const NIVEIS = {
 } as const;
 type Nivel = keyof typeof NIVEIS;
 
+type Regra = { ativo: boolean; valor: number; hora: string; ultimo: { dia: string; ok: boolean; msg: string } | null };
 type Linha = {
-  id: string | null; nome: string; status?: string; statusConfig?: string | null; orcamento?: number | null; tipoOrc?: string | null; pai?: string | null;
+  id: string | null; nome: string; status?: string; statusConfig?: string | null; orcamento?: number | null; tipoOrc?: string | null; pai?: string | null; regra?: Regra;
   gasto: number; impressoes: number; cliques: number; cliques_link: number; lp_views: number; checkouts: number;
   vendas: number; bruto: number; fat: number; pix_gerados: number; pix_pagos: number; pedidos: number; perdas: number;
 };
@@ -91,7 +93,7 @@ export default async function Campanhas({ searchParams }: { searchParams: Promis
 
   // campanhas do período (sem o filtro de produto) com o produto ligado a cada uma
   const faTodas = filtroAds(iv, { ...sp, produto: undefined });
-  const [ads, vendas, objs, nomesFiltro, ligacoes] = await Promise.all([
+  const [ads, vendas, objs, nomesFiltro, ligacoes, regras] = await Promise.all([
     sql.query(
       `SELECT a.${N.ads}_id AS id, max(a.${N.ads}_name) AS nome,
               sum(a.gasto) AS gasto, sum(a.impressoes) AS impressoes, sum(a.cliques) AS cliques,
@@ -118,7 +120,9 @@ export default async function Campanhas({ searchParams }: { searchParams: Promis
            WHERE ${faTodas.where} AND a.campaign_id IS NOT NULL
            GROUP BY 1 HAVING sum(a.gasto) > 0 ORDER BY sum(a.gasto) DESC`, faTodas.params)
       : Promise.resolve([]),
+    sql.query(`SELECT objeto_id, ativo, valor, hora, ultimo_dia::text AS ultimo_dia, ultimo_ok, ultimo_msg FROM regras_orcamento`),
   ]);
+  const regraMap = new Map((regras as any[]).map((r) => [r.objeto_id, r]));
   const listaLigacoes = (ligacoes as any[]).map((c) => ({
     id: c.id, nome: c.nome || c.id, gasto: brl(c.gasto), produto: c.produto ?? null, manual: !!c.manual,
   }));
@@ -148,6 +152,13 @@ export default async function Campanhas({ searchParams }: { searchParams: Promis
       l.statusConfig = o.status_config;
       l.orcamento = o.orcamento;
       l.tipoOrc = o.tipo_orcamento;
+      const r = regraMap.get(l.id!);
+      l.regra = {
+        ativo: !!r?.ativo,
+        valor: r ? Number(r.valor) : REGRA_VALOR_PADRAO,
+        hora: r?.hora || REGRA_HORA_PADRAO,
+        ultimo: r?.ultimo_dia ? { dia: r.ultimo_dia, ok: !!r.ultimo_ok, msg: r.ultimo_msg || "" } : null,
+      };
       if (o.nome) l.nome = o.nome;
     }
   }
@@ -271,7 +282,7 @@ export default async function Campanhas({ searchParams }: { searchParams: Promis
                 {l.id && l.status && <StatusCelula l={l} stTxt={(STATUS_META[l.status] || [l.status])[0]} stCls={(STATUS_META[l.status] || [l.status, "muted"])[1]} />}
               </div>
               {l.id && l.orcamento && l.tipoOrc ? (
-                <div className="ccard-orc">Orçamento <EditaOrcamento id={l.id} valor={Number(l.orcamento)} tipo={l.tipoOrc} /></div>
+                <div className="ccard-orc">Orçamento <span><EditaOrcamento id={l.id} valor={Number(l.orcamento)} tipo={l.tipoOrc} />{l.tipoOrc === "diario" && l.regra && <RegraOrcamento id={l.id} {...l.regra} />}</span></div>
               ) : null}
               <div className="ccard-grade">
                 <div><span>Gasto</span><b>{brl(l.gasto)}</b></div>
@@ -319,7 +330,12 @@ function LinhaTabela({ l, link, total }: { l: Linha; link: string | null; total?
       <td className="st">
         {total ? "" : <StatusCelula l={l} stTxt={stTxt} stCls={stCls} />}
       </td>
-      <td>{total ? "—" : l.id && l.orcamento && l.tipoOrc ? <EditaOrcamento id={l.id} valor={Number(l.orcamento)} tipo={l.tipoOrc} /> : "—"}</td>
+      <td>{total ? "—" : l.id && l.orcamento && l.tipoOrc ? (
+        <>
+          <EditaOrcamento id={l.id} valor={Number(l.orcamento)} tipo={l.tipoOrc} />
+          {l.tipoOrc === "diario" && l.regra && <RegraOrcamento id={l.id} {...l.regra} />}
+        </>
+      ) : "—"}</td>
       <td><b>{inteiro(l.vendas)}</b></td>
       <td>{m.cpa != null ? brl(m.cpa) : "—"}</td>
       <td>{brl(l.gasto)}</td>
