@@ -4,18 +4,25 @@ import { graphPost } from "@/lib/meta-ads";
 import { notificarTodos } from "@/lib/push";
 
 export const TOPICO_REGRAS = "regras-orcamento";
-/** Padrão da regra: volta para R$ 45,00 às 11:50 (horário de Brasília). */
+/** Padrão da regra: volta para R$ 45,00 às 23:50 (horário de Brasília). */
 export const REGRA_VALOR_PADRAO = 4500;
-export const REGRA_HORA_PADRAO = "11:50";
+export const REGRA_HORA_PADRAO = "23:50";
 /** Se o agendador atrasar, a regra ainda roda até 2h depois do horário; depois disso, só no dia seguinte. */
 const JANELA_MIN = 120;
 
 const brl = (c: number) => (c / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
-/** Agora no horário de Brasília (UTC−3, sem horário de verão). */
-function agoraBrasilia() {
+/**
+ * Ocorrência mais recente de `hora` (horário de Brasília, UTC−3): o dia dela e quantos minutos já se passaram.
+ * Ex.: regra 23:50, agora 00:10 → a ocorrência é a de ontem, 20 min atrás (atravessa a meia-noite certinho).
+ */
+export function ocorrenciaAtual(hora: string) {
   const d = new Date(Date.now() - 3 * 3600_000);
-  return { dia: d.toISOString().slice(0, 10), minutos: d.getUTCHours() * 60 + d.getUTCMinutes() };
+  const agora = d.getUTCHours() * 60 + d.getUTCMinutes();
+  const alvo = paraMinutos(hora);
+  const ontem = agora < alvo;
+  const dia = new Date(d.getTime() - (ontem ? 86400_000 : 0)).toISOString().slice(0, 10);
+  return { dia, passados: ontem ? agora + 1440 - alvo : agora - alvo };
 }
 const paraMinutos = (hora: string) => {
   const [h, m] = hora.split(":").map(Number);
@@ -48,13 +55,12 @@ export async function agendarProxima(hora: string) {
  */
 export async function executarRegrasDevidas() {
   await garantirSchema();
-  const { dia, minutos } = agoraBrasilia();
   const regras = (await sql`SELECT * FROM regras_orcamento WHERE ativo`) as any[];
   const feitas: string[] = [];
 
   for (const r of regras) {
-    const alvo = paraMinutos(r.hora);
-    if (minutos < alvo || minutos >= alvo + JANELA_MIN) continue;
+    const { dia, passados } = ocorrenciaAtual(r.hora);
+    if (passados >= JANELA_MIN) continue;
     const [reservada] = (await sql`
       UPDATE regras_orcamento SET ultimo_dia = ${dia}, ultimo_em = now()
       WHERE objeto_id = ${r.objeto_id} AND ativo AND ultimo_dia IS DISTINCT FROM ${dia}

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { sql, garantirSchema } from "@/lib/db";
 import { estaLogado } from "@/lib/auth";
-import { REGRA_HORA_PADRAO, REGRA_VALOR_PADRAO, agendarProxima } from "@/lib/regras";
+import { REGRA_HORA_PADRAO, REGRA_VALOR_PADRAO, agendarProxima, ocorrenciaAtual } from "@/lib/regras";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -34,11 +34,8 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: false, erro: "a regra só funciona em itens com orçamento diário próprio" }, { status: 400 });
   }
 
-  // ligou depois do horário de hoje? a primeira execução fica para amanhã (não mexe no orçamento na hora)
-  const br = new Date(Date.now() - 3 * 3600_000);
-  const [h, m] = hora.split(":").map(Number);
-  const passou = br.getUTCHours() * 60 + br.getUTCMinutes() >= h * 60 + m;
-  const ultimoDia = passou ? br.toISOString().slice(0, 10) : null;
+  // a primeira execução é sempre a PRÓXIMA ocorrência (ligar não mexe no orçamento na hora)
+  const ultimoDia = ocorrenciaAtual(hora).dia;
 
   await sql`
     INSERT INTO regras_orcamento (objeto_id, nivel, nome, valor, hora, ativo, ultimo_dia)
