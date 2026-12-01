@@ -11,3 +11,6 @@ jobs:
     timeout-minutes: 2
     steps:
       - run: curl -fsS --max-time 60 "https://kamify-rastreador.vercel.app/api/recuperacao/verificar"
+      # Regras de orçamento (reserva: o horário exato vem da fila da Vercel)
+      - run: curl -fsS --max-time 60 "https://kamify-rastreador.vercel.app/api/regras/executar"
+        if: always()

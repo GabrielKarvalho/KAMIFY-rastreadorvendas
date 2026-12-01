@@ -173,6 +173,21 @@ export function garantirSchema() {
           em    TIMESTAMPTZ NOT NULL DEFAULT now(),
           erro  TEXT
         )`;
+      // ---- Regras automáticas: voltar o orçamento diário para um valor fixo num horário ----
+      await sql`
+        CREATE TABLE IF NOT EXISTS regras_orcamento (
+          objeto_id     TEXT PRIMARY KEY,
+          nivel         TEXT,
+          nome          TEXT,
+          valor         INTEGER NOT NULL,          -- centavos
+          hora          TEXT NOT NULL,             -- 'HH:MM', horário de Brasília
+          ativo         BOOLEAN NOT NULL DEFAULT true,
+          ultimo_dia    DATE,                      -- último dia (Brasília) em que a regra rodou
+          ultimo_em     TIMESTAMPTZ,
+          ultimo_ok     BOOLEAN,
+          ultimo_msg    TEXT,
+          criado_em     TIMESTAMPTZ NOT NULL DEFAULT now()
+        )`;
     })().catch((e) => {
       schemaPronto = null;
       throw e;
