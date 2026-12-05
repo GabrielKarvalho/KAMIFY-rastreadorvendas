@@ -138,8 +138,8 @@ export function EditaOrcamento({ id, valor, tipo }: { id: string; valor: number;
 
 /** Caixa "voltar o orçamento para R$ X às HH:MM todo dia" (regra automática). O valor é editável. */
 export function RegraOrcamento({
-  id, ativo, valor, hora, ultimo,
-}: { id: string; ativo: boolean; valor: number; hora: string; ultimo?: { dia: string; ok: boolean; msg: string } | null }) {
+  id, ativo, valor, hora, ultimo, atual,
+}: { id: string; ativo: boolean; valor: number; hora: string; ultimo?: { dia: string; ok: boolean; msg: string } | null; atual: number }) {
   const router = useRouter();
   const [on, setOn] = useState(ativo);
   const [v, setV] = useState(valor);
@@ -191,7 +191,7 @@ export function RegraOrcamento({
       </span>
       {editando && (
         <span className="orc-edit regra-edit">
-          <small>Orçamento às {hora}</small>
+          <small>Orçamento às {hora} · hoje {brl(atual)}</small>
           <span className="orc-linha">
             R$
             <input
@@ -206,8 +206,11 @@ export function RegraOrcamento({
             />
           </span>
           <span className="orc-rapido">
-            {[30, 45, 60, 100].map((r) => (
-              <button type="button" key={r} onClick={() => setTexto(r.toFixed(2).replace(".", ","))}>R$ {r}</button>
+            {[-30, -20, 20, 30].map((p) => (
+              <button type="button" key={p} title={`${p > 0 ? "+" : ""}${p}% do orçamento atual (${brl(atual)})`}
+                onClick={() => setTexto(((atual * (1 + p / 100)) / 100).toFixed(2).replace(".", ","))}>
+                {p > 0 ? "+" : ""}{p}%
+              </button>
             ))}
           </span>
           <span className="orc-acoes">
@@ -217,6 +220,12 @@ export function RegraOrcamento({
             <button type="button" onClick={() => { setEditando(false); setErro(""); }}>Cancelar</button>
           </span>
         </span>
+      )}
+      {on && ultimo && !ultimo.ok && (
+        <span className="ctrl-erro">Erro em {ultimo.dia.split("-").reverse().slice(0, 2).join("/")}: {ultimo.msg}</span>
+      )}
+      {on && ultimo && !ultimo.ok && (
+        <span className="ctrl-erro">Erro em {ultimo.dia.split("-").reverse().slice(0, 2).join("/")}: {ultimo.msg}</span>
       )}
       {erro && <span className="ctrl-erro">{erro}</span>}
     </span>

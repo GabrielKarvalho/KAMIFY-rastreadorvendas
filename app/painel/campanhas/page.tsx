@@ -282,7 +282,7 @@ export default async function Campanhas({ searchParams }: { searchParams: Promis
                 {l.id && l.status && <StatusCelula l={l} stTxt={(STATUS_META[l.status] || [l.status])[0]} stCls={(STATUS_META[l.status] || [l.status, "muted"])[1]} />}
               </div>
               {l.id && l.orcamento && l.tipoOrc ? (
-                <div className="ccard-orc">Orçamento <span><EditaOrcamento id={l.id} valor={Number(l.orcamento)} tipo={l.tipoOrc} />{l.tipoOrc === "diario" && l.regra && <RegraOrcamento id={l.id} {...l.regra} />}</span></div>
+                <div className="ccard-orc">Orçamento <span><EditaOrcamento id={l.id} valor={Number(l.orcamento)} tipo={l.tipoOrc} />{l.tipoOrc === "diario" && l.regra && <RegraOrcamento id={l.id} {...l.regra} atual={Number(l.orcamento)} />}</span></div>
               ) : null}
               <div className="ccard-grade">
                 <div><span>Gasto</span><b>{brl(l.gasto)}</b></div>
@@ -333,7 +333,7 @@ function LinhaTabela({ l, link, total }: { l: Linha; link: string | null; total?
       <td>{total ? "—" : l.id && l.orcamento && l.tipoOrc ? (
         <>
           <EditaOrcamento id={l.id} valor={Number(l.orcamento)} tipo={l.tipoOrc} />
-          {l.tipoOrc === "diario" && l.regra && <RegraOrcamento id={l.id} {...l.regra} />}
+          {l.tipoOrc === "diario" && l.regra && <RegraOrcamento id={l.id} {...l.regra} atual={Number(l.orcamento)} />}
         </>
       ) : "—"}</td>
       <td><b>{inteiro(l.vendas)}</b></td>
