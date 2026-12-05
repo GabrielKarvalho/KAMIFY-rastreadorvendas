@@ -136,27 +136,35 @@ export function EditaOrcamento({ id, valor, tipo }: { id: string; valor: number;
   );
 }
 
-/** Caixa "voltar o orçamento para R$ X às HH:MM todo dia" (regra automática). */
+/** Caixa "voltar o orçamento para R$ X às HH:MM todo dia" (regra automática). O valor é editável. */
 export function RegraOrcamento({
   id, ativo, valor, hora, ultimo,
 }: { id: string; ativo: boolean; valor: number; hora: string; ultimo?: { dia: string; ok: boolean; msg: string } | null }) {
   const router = useRouter();
   const [on, setOn] = useState(ativo);
+  const [v, setV] = useState(valor);
+  const [editando, setEditando] = useState(false);
+  const [texto, setTexto] = useState((valor / 100).toFixed(2).replace(".", ","));
   const [carregando, setCarregando] = useState(false);
   const [erro, setErro] = useState("");
 
-  const alternar = async () => {
+  const novo = Math.round(Number(texto.replace(/\./g, "").replace(",", ".")) * 100);
+  const valido = Number.isFinite(novo) && novo >= 100;
+
+  const salvar = async (ativoNovo: boolean, valorNovo: number) => {
     setCarregando(true);
     setErro("");
     try {
       const r = await fetch("/api/regras", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id, ativo: !on, valor, hora }),
+        body: JSON.stringify({ id, ativo: ativoNovo, valor: valorNovo, hora }),
       });
       const j = await r.json().catch(() => ({ ok: false, erro: "erro de rede" }));
       if (!j.ok) throw new Error(j.erro || "falhou");
-      setOn(!on);
+      setOn(ativoNovo);
+      setV(valorNovo);
+      setEditando(false);
       router.refresh();
     } catch (e: any) {
       setErro(e.message);
@@ -167,14 +175,49 @@ export function RegraOrcamento({
 
   const titulo = ultimo
     ? `Última execução: ${ultimo.dia.split("-").reverse().join("/")} — ${ultimo.ok ? "ok" : "erro: " + ultimo.msg}`
-    : "Todo dia, nesse horário, o orçamento diário volta para esse valor automaticamente";
+    : "Todo dia, nesse horário, o orçamento diário vai para esse valor automaticamente";
   return (
     <span className="regra">
-      <label className={`regra-caixa${on ? " on" : ""}${carregando ? " carregando" : ""}`} title={titulo}>
-        <input type="checkbox" checked={on} disabled={carregando} onChange={alternar} />
-        ⏰ {hora} → {brl(valor)}
+      <span className={`regra-caixa${on ? " on" : ""}${carregando ? " carregando" : ""}`} title={titulo}>
+        <input type="checkbox" checked={on} disabled={carregando} onChange={() => salvar(!on, v)}
+          aria-label={`Regra: orçamento às ${hora}`} />
+        ⏰ {hora} →
+        <button type="button" className="regra-valor" disabled={carregando}
+          onClick={() => { setTexto((v / 100).toFixed(2).replace(".", ",")); setEditando(!editando); }}
+          title="Escolher o orçamento que começa nesse horário">
+          {brl(v)} ✎
+        </button>
         {on && ultimo && !ultimo.ok && <b className="vermelho"> ⚠</b>}
-      </label>
+      </span>
+      {editando && (
+        <span className="orc-edit regra-edit">
+          <small>Orçamento às {hora}</small>
+          <span className="orc-linha">
+            R$
+            <input
+              inputMode="decimal"
+              value={texto}
+              autoFocus
+              onChange={(e) => setTexto(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && valido) salvar(true, novo);
+                if (e.key === "Escape") setEditando(false);
+              }}
+            />
+          </span>
+          <span className="orc-rapido">
+            {[30, 45, 60, 100].map((r) => (
+              <button type="button" key={r} onClick={() => setTexto(r.toFixed(2).replace(".", ","))}>R$ {r}</button>
+            ))}
+          </span>
+          <span className="orc-acoes">
+            <button type="button" className="sim" disabled={!valido || carregando} onClick={() => salvar(true, novo)}>
+              {carregando ? "Salvando…" : on ? "Salvar" : "Salvar e ligar"}
+            </button>
+            <button type="button" onClick={() => { setEditando(false); setErro(""); }}>Cancelar</button>
+          </span>
+        </span>
+      )}
       {erro && <span className="ctrl-erro">{erro}</span>}
     </span>
   );

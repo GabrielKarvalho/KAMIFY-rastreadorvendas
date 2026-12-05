@@ -19,7 +19,11 @@ export async function POST(req: NextRequest) {
   if (!/^\d+$/.test(id)) return NextResponse.json({ ok: false, erro: "id inválido" }, { status: 400 });
 
   if (!b.ativo) {
-    await sql`UPDATE regras_orcamento SET ativo = false WHERE objeto_id = ${id}`;
+    // desliga e guarda o valor escolhido (para a próxima vez que ligar)
+    const v = b.valor != null ? Math.round(Number(b.valor)) : null;
+    await sql`UPDATE regras_orcamento SET ativo = false,
+                valor = CASE WHEN ${v}::int >= 100 THEN ${v}::int ELSE valor END
+              WHERE objeto_id = ${id}`;
     return NextResponse.json({ ok: true });
   }
 
