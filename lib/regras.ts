@@ -61,40 +61,58 @@ export async function executarRegrasDevidas() {
   for (const r of regras) {
     const { dia, passados } = ocorrenciaAtual(r.hora);
     if (passados >= JANELA_MIN) continue;
+    // reserva a regra para o dia. Também retoma uma execução que falhou ou foi interrompida
+    // (mais de 3 min sem resultado), até 3 tentativas por dia.
     const [reservada] = (await sql`
-      UPDATE regras_orcamento SET ultimo_dia = ${dia}, ultimo_em = now()
-      WHERE objeto_id = ${r.objeto_id} AND ativo AND ultimo_dia IS DISTINCT FROM ${dia}
-      RETURNING objeto_id`) as any[];
+      UPDATE regras_orcamento SET
+        tentativas = CASE WHEN ultimo_dia = ${dia} THEN tentativas + 1 ELSE 1 END,
+        ultimo_dia = ${dia}, ultimo_em = now(), ultimo_ok = NULL, ultimo_msg = NULL
+      WHERE objeto_id = ${r.objeto_id} AND ativo AND (
+        ultimo_dia IS DISTINCT FROM ${dia}
+        OR (ultimo_ok IS DISTINCT FROM true AND ultimo_em < now() - interval '3 minutes' AND tentativas < 3)
+      )
+      RETURNING objeto_id, tentativas`) as any[];
     if (!reservada) continue;
 
-    const [obj] = (await sql`SELECT nome, nivel, orcamento, tipo_orcamento FROM meta_objetos WHERE id = ${r.objeto_id}`) as any[];
-    const nome = obj?.nome || r.nome || r.objeto_id;
-    const de = obj?.orcamento != null ? String(obj.orcamento) : null;
-    let ok = true;
-    let msg: string;
+    let ok = false;
+    let msg = "";
+    let nome = r.nome || r.objeto_id;
     try {
-      if (obj && obj.tipo_orcamento === "total") throw new Error("este item usa orçamento total, não diário");
-      const resp = await graphPost(r.objeto_id, { daily_budget: String(r.valor) });
-      await sql`UPDATE meta_objetos SET orcamento = ${r.valor}, atualizado_em = now() WHERE id = ${r.objeto_id}`;
-      msg = `orçamento → ${brl(r.valor)}`;
-      await sql`INSERT INTO meta_acoes (objeto_id, nivel, nome, acao, de, para, ok, resposta)
-                VALUES (${r.objeto_id}, ${obj?.nivel ?? r.nivel}, ${nome}, 'regra-orcamento', ${de}, ${String(r.valor)}, true,
-                        ${JSON.stringify(resp).slice(0, 500)})`;
+      const [obj] = (await sql`SELECT nome, nivel, orcamento, tipo_orcamento FROM meta_objetos WHERE id = ${r.objeto_id}`) as any[];
+      nome = obj?.nome || nome;
+      const de = obj?.orcamento != null ? String(obj.orcamento) : null;
+      try {
+        if (obj && obj.tipo_orcamento === "total") throw new Error("este item usa orçamento total, não diário");
+        const resp = await graphPost(r.objeto_id, { daily_budget: String(r.valor) });
+        ok = true;
+        msg = `orçamento → ${brl(r.valor)}`;
+        await sql`UPDATE meta_objetos SET orcamento = ${r.valor}, atualizado_em = now() WHERE id = ${r.objeto_id}`;
+        await sql`INSERT INTO meta_acoes (objeto_id, nivel, nome, acao, de, para, ok, resposta)
+                  VALUES (${r.objeto_id}, ${obj?.nivel ?? r.nivel}, ${nome}, 'regra-orcamento', ${de}, ${String(r.valor)}, true,
+                          ${JSON.stringify(resp).slice(0, 500)})`.catch(() => {});
+      } catch (e: any) {
+        if (ok) throw e;
+        msg = (String(e?.message || e) || "erro desconhecido").slice(0, 500);
+        await sql`INSERT INTO meta_acoes (objeto_id, nivel, nome, acao, de, para, ok, resposta)
+                  VALUES (${r.objeto_id}, ${obj?.nivel ?? r.nivel}, ${nome}, 'regra-orcamento', ${de}, ${String(r.valor)}, false, ${msg})`.catch(() => {});
+      }
     } catch (e: any) {
-      ok = false;
-      msg = String(e?.message || e).slice(0, 500);
-      await sql`INSERT INTO meta_acoes (objeto_id, nivel, nome, acao, de, para, ok, resposta)
-                VALUES (${r.objeto_id}, ${obj?.nivel ?? r.nivel}, ${nome}, 'regra-orcamento', ${de}, ${String(r.valor)}, false, ${msg})`;
+      if (!ok) msg = (String(e?.message || e) || "erro desconhecido").slice(0, 500);
     }
+    if (!ok && reservada.tentativas < 3) msg += ` (tentativa ${reservada.tentativas} de 3; tenta de novo em alguns minutos)`;
     await sql`UPDATE regras_orcamento SET ultimo_ok = ${ok}, ultimo_msg = ${msg} WHERE objeto_id = ${r.objeto_id}`;
+    console.log("regra", r.objeto_id, ok ? "ok" : "erro", msg);
     feitas.push(`${nome}: ${ok ? "ok" : "erro"} (${msg})`);
 
-    await notificarTodos({
-      title: ok ? "⏰ Orçamento ajustado" : "⚠️ Regra de orçamento falhou",
-      body: ok ? `${nome} voltou para ${brl(r.valor)}/dia.` : `${nome}: ${msg}`,
-      url: "/painel/campanhas",
-      tag: `regra-${r.objeto_id}`,
-    }).catch(() => {});
+    // avisa no sucesso e só na última falha (não toca o celular a cada nova tentativa)
+    if (ok || reservada.tentativas >= 3) {
+      await notificarTodos({
+        title: ok ? "⏰ Orçamento ajustado" : "⚠️ Regra de orçamento falhou",
+        body: ok ? `${nome} foi para ${brl(r.valor)}/dia.` : `${nome}: ${msg}`,
+        url: "/painel/campanhas",
+        tag: `regra-${r.objeto_id}`,
+      }).catch(() => {});
+    }
   }
   if (feitas.length) await sql`DELETE FROM meta_sync WHERE chave LIKE '%:objetos'`;
 

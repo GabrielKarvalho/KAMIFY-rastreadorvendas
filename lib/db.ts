@@ -188,6 +188,7 @@ export function garantirSchema() {
           ultimo_msg    TEXT,
           criado_em     TIMESTAMPTZ NOT NULL DEFAULT now()
         )`;
+      await sql`ALTER TABLE regras_orcamento ADD COLUMN IF NOT EXISTS tentativas INTEGER NOT NULL DEFAULT 0`;
     })().catch((e) => {
       schemaPronto = null;
       throw e;

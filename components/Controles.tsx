@@ -174,7 +174,7 @@ export function RegraOrcamento({
   };
 
   const titulo = ultimo
-    ? `Última execução: ${ultimo.dia.split("-").reverse().join("/")} — ${ultimo.ok ? "ok" : "erro: " + ultimo.msg}`
+    ? `Última execução: ${ultimo.dia.split("-").reverse().join("/")} — ${ultimo.ok ? "ok" : "erro: " + (ultimo.msg || "execução interrompida")}`
     : "Todo dia, nesse horário, o orçamento diário vai para esse valor automaticamente";
   return (
     <span className="regra">
@@ -222,10 +222,9 @@ export function RegraOrcamento({
         </span>
       )}
       {on && ultimo && !ultimo.ok && (
-        <span className="ctrl-erro">Erro em {ultimo.dia.split("-").reverse().slice(0, 2).join("/")}: {ultimo.msg}</span>
-      )}
-      {on && ultimo && !ultimo.ok && (
-        <span className="ctrl-erro">Erro em {ultimo.dia.split("-").reverse().slice(0, 2).join("/")}: {ultimo.msg}</span>
+        <span className="ctrl-erro">
+          Erro em {ultimo.dia.split("-").reverse().slice(0, 2).join("/")}: {ultimo.msg || "a execução foi interrompida antes de terminar"}
+        </span>
       )}
       {erro && <span className="ctrl-erro">{erro}</span>}
     </span>

@@ -4,6 +4,7 @@ import { executarRegrasDevidas } from "@/lib/regras";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 /**
  * Reserva do agendamento: chamado a cada 5 min pelo GitHub Actions.
