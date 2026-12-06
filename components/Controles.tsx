@@ -224,6 +224,15 @@ export function RegraOrcamento({
       {on && ultimo && !ultimo.ok && (
         <span className="ctrl-erro">
           Erro em {ultimo.dia.split("-").reverse().slice(0, 2).join("/")}: {ultimo.msg || "a execução foi interrompida antes de terminar"}
+          <button type="button" className="regra-limpar" title="Apagar este aviso" disabled={carregando}
+            onClick={async () => {
+              setCarregando(true);
+              await fetch("/api/regras", {
+                method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, limparErro: true }),
+              }).catch(() => {});
+              setCarregando(false);
+              router.refresh();
+            }}>✕</button>
         </span>
       )}
       {erro && <span className="ctrl-erro">{erro}</span>}

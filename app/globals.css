@@ -504,3 +504,5 @@ html[data-tema="escuro"] .logo { color: var(--head); }
 .regra-valor:hover { color: var(--blue); }
 .regra-edit { display: flex; margin-top: 6px; }
 .regra-edit > small { color: var(--muted); align-self: flex-start; }
+.regra-limpar { background: none; border: 0; color: inherit; cursor: pointer; font-size: 12px; padding: 0 4px; opacity: .7; }
+.regra-limpar:hover { opacity: 1; }

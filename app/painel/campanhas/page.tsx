@@ -120,7 +120,7 @@ export default async function Campanhas({ searchParams }: { searchParams: Promis
            WHERE ${faTodas.where} AND a.campaign_id IS NOT NULL
            GROUP BY 1 HAVING sum(a.gasto) > 0 ORDER BY sum(a.gasto) DESC`, faTodas.params)
       : Promise.resolve([]),
-    sql.query(`SELECT objeto_id, ativo, valor, hora, ultimo_dia::text AS ultimo_dia, ultimo_ok, ultimo_msg FROM regras_orcamento`),
+    sql.query(`SELECT objeto_id, ativo, valor, hora, ultimo_dia::text AS ultimo_dia, ultimo_em, ultimo_ok, ultimo_msg FROM regras_orcamento`),
   ]);
   const regraMap = new Map((regras as any[]).map((r) => [r.objeto_id, r]));
   const listaLigacoes = (ligacoes as any[]).map((c) => ({
@@ -157,7 +157,7 @@ export default async function Campanhas({ searchParams }: { searchParams: Promis
         ativo: !!r?.ativo,
         valor: r ? Number(r.valor) : REGRA_VALOR_PADRAO,
         hora: r?.hora || REGRA_HORA_PADRAO,
-        ultimo: r?.ultimo_dia ? { dia: r.ultimo_dia, ok: !!r.ultimo_ok, msg: r.ultimo_msg || "" } : null,
+        ultimo: r?.ultimo_dia && r?.ultimo_em ? { dia: r.ultimo_dia, ok: !!r.ultimo_ok, msg: r.ultimo_msg || "" } : null,
       };
       if (o.nome) l.nome = o.nome;
     }

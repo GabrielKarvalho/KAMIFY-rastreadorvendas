@@ -18,6 +18,12 @@ export async function POST(req: NextRequest) {
   const id = String(b.id || "");
   if (!/^\d+$/.test(id)) return NextResponse.json({ ok: false, erro: "id inválido" }, { status: 400 });
 
+  // apaga o aviso de erro da última execução (botão ✕)
+  if (b.limparErro) {
+    await sql`UPDATE regras_orcamento SET ultimo_em = NULL, ultimo_ok = NULL, ultimo_msg = NULL WHERE objeto_id = ${id}`;
+    return NextResponse.json({ ok: true });
+  }
+
   if (!b.ativo) {
     // desliga e guarda o valor escolhido (para a próxima vez que ligar)
     const v = b.valor != null ? Math.round(Number(b.valor)) : null;
@@ -47,6 +53,9 @@ export async function POST(req: NextRequest) {
     ON CONFLICT (objeto_id) DO UPDATE SET valor = EXCLUDED.valor, hora = EXCLUDED.hora,
       nome = EXCLUDED.nome, nivel = EXCLUDED.nivel,
       ultimo_dia = CASE WHEN regras_orcamento.ativo THEN regras_orcamento.ultimo_dia ELSE EXCLUDED.ultimo_dia END,
+      ultimo_em  = CASE WHEN regras_orcamento.ativo THEN regras_orcamento.ultimo_em  ELSE NULL END,
+      ultimo_ok  = CASE WHEN regras_orcamento.ativo THEN regras_orcamento.ultimo_ok  ELSE NULL END,
+      ultimo_msg = CASE WHEN regras_orcamento.ativo THEN regras_orcamento.ultimo_msg ELSE NULL END,
       ativo = true`;
 
   const agendado = await agendarProxima(hora).then(() => true, (e) => (console.error("agendar regra", e?.message), false));
