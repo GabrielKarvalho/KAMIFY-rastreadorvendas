@@ -37,17 +37,51 @@ export async function POST(req: NextRequest) {
   }
   const destino = adsetId || obj.pai_id;
 
+  // Plano B: o /copies falha quando o criativo usa a conta de Instagram "sombra" da Página
+  // (anúncio rodando só com a Página). Aí criamos o anúncio na mão, reaproveitando o criativo
+  // e, se ainda assim falhar, um criativo novo apontando para o mesmo post (mantém curtidas/comentários).
+  let original: any = null;
+  const pegarOriginal = async () =>
+    (original ??= await graphGet(id, { fields: "name,adset_id,tracking_specs,creative{id,effective_object_story_id,url_tags}" }));
+  const erroInstagram = (msg: string) => /instagram/i.test(msg);
+  const criarNaMao = async (nome: string): Promise<{ id: string; via: string }> => {
+    const o = await pegarOriginal();
+    const base: Record<string, string> = { name: nome, adset_id: destino, status };
+    if (o.tracking_specs) base.tracking_specs = JSON.stringify(o.tracking_specs);
+    try {
+      const r = await graphPost(`${obj.conta}/ads`, { ...base, creative: JSON.stringify({ creative_id: o.creative.id }) });
+      return { id: String(r.id), via: "mesmo criativo" };
+    } catch (e: any) {
+      const story = o.creative?.effective_object_story_id;
+      if (!story || !erroInstagram(String(e?.message || e))) throw e;
+      const cr = await graphPost(`${obj.conta}/adcreatives`, {
+        name: `${nome} (criativo)`,
+        object_story_id: story,
+        ...(o.creative.url_tags ? { url_tags: o.creative.url_tags } : {}),
+      });
+      const r = await graphPost(`${obj.conta}/ads`, { ...base, creative: JSON.stringify({ creative_id: String(cr.id) }) });
+      return { id: String(r.id), via: "mesmo post" };
+    }
+  };
+
   const criados: { id: string; nome: string }[] = [];
   const erros: string[] = [];
   for (let i = 0; i < copias; i++) {
     const suf = copias > 1 ? `${sufixo} ${i + 1}` : sufixo;
     try {
-      const r = await graphPost(`${id}/copies`, {
-        status_option: status,
-        rename_options: JSON.stringify(suf.trim() ? { rename_strategy: "ONLY_TOP_LEVEL_RENAME", rename_suffix: suf } : { rename_strategy: "NO_RENAME" }),
-        ...(adsetId && adsetId !== obj.pai_id ? { adset_id: adsetId } : {}),
-      });
-      const novoId = String(r.copied_ad_id || r.id || "");
+      let novoId = "";
+      try {
+        const r = await graphPost(`${id}/copies`, {
+          status_option: status,
+          rename_options: JSON.stringify(suf.trim() ? { rename_strategy: "ONLY_TOP_LEVEL_RENAME", rename_suffix: suf } : { rename_strategy: "NO_RENAME" }),
+          ...(adsetId && adsetId !== obj.pai_id ? { adset_id: adsetId } : {}),
+        });
+        novoId = String(r.copied_ad_id || r.id || "");
+      } catch (e: any) {
+        if (!erroInstagram(String(e?.message || e))) throw e;
+        const o = await pegarOriginal();
+        novoId = (await criarNaMao(`${o.name || obj.nome}${suf}`)).id;
+      }
       if (!novoId) throw new Error("a Meta não devolveu o ID da cópia");
       const novo = await graphGet(novoId, { fields: "id,name,status,effective_status,adset_id" }).catch(() => null);
       const nome = novo?.name || `${obj.nome}${suf}`;
@@ -63,7 +97,9 @@ export async function POST(req: NextRequest) {
       await sql`INSERT INTO meta_acoes (objeto_id, nivel, nome, acao, de, para, ok, resposta)
                 VALUES (${id}, 'anuncio', ${obj.nome}, 'duplicar', ${id}, ${destino}, false, ${msg.slice(0, 500)})`;
       erros.push(
-        /ads_management|permission|permiss/i.test(msg)
+        erroInstagram(msg)
+          ? "A Meta recusou a cópia por causa da conta de Instagram ligada à Página. Abra o anúncio no Gerenciador, em Identidade escolha \"Usar Página do Facebook\" (ou conecte o Instagram à conta de anúncios) e tente de novo. Detalhe: " + msg
+          : /ads_management|permission|permiss/i.test(msg)
           ? "O token da Meta não tem permissão para criar anúncios (ads_management). Veja as instruções em Parâmetros UTM → Controle de campanhas."
           : msg,
       );
