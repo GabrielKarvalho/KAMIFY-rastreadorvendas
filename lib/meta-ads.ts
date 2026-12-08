@@ -29,6 +29,18 @@ async function graph(path: string, params: Record<string, string>) {
   return out;
 }
 
+/** GET de um único objeto na Graph API (sem paginação). */
+export async function graphGet(path: string, params: Record<string, string> = {}) {
+  const q = new URLSearchParams({ ...params, access_token: token() });
+  const r = await fetch(`https://graph.facebook.com/${versao()}/${path}?${q}`, { signal: AbortSignal.timeout(15000) });
+  const j: any = await r.json().catch(() => ({}));
+  if (!r.ok || j.error) {
+    const e = j?.error || {};
+    throw new Error(e.error_user_msg || e.message || `HTTP ${r.status}`);
+  }
+  return j;
+}
+
 /** POST na Graph API (alterar status/orçamento). */
 export async function graphPost(id: string, campos: Record<string, string>) {
   const body = new URLSearchParams({ ...campos, access_token: token() });

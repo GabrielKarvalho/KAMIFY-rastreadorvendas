@@ -10,6 +10,7 @@ import { ChaveStatus, EditaOrcamento, RegraOrcamento } from "@/components/Contro
 import { REGRA_HORA_PADRAO, REGRA_VALOR_PADRAO } from "@/lib/regras";
 import FiltrosCampanhas from "@/components/FiltrosCampanhas";
 import ProdutoCampanhas from "@/components/ProdutoCampanhas";
+import Anuncio from "@/components/Anuncio";
 import { brl, intervalo, inteiro, linkCom, num, pct, vezes, type SP } from "@/lib/filtros";
 
 export const dynamic = "force-dynamic";
@@ -22,14 +23,16 @@ const NIVEIS = {
 } as const;
 type Nivel = keyof typeof NIVEIS;
 
+type ContAds = { total: number; ativos: number };
 type Regra = { ativo: boolean; valor: number; hora: string; ultimo: { dia: string; ok: boolean; msg: string } | null };
 type Linha = {
-  id: string | null; nome: string; status?: string; statusConfig?: string | null; orcamento?: number | null; tipoOrc?: string | null; pai?: string | null; regra?: Regra;
+  id: string | null; nome: string; status?: string; statusConfig?: string | null; orcamento?: number | null; tipoOrc?: string | null; pai?: string | null; regra?: Regra; anuncios?: ContAds; n_anuncios?: number;
   gasto: number; impressoes: number; cliques: number; cliques_link: number; lp_views: number; checkouts: number;
   vendas: number; bruto: number; fat: number; pix_gerados: number; pix_pagos: number; pedidos: number; perdas: number;
 };
 
 const COLUNAS: { k: string; t: string; dica?: string }[] = [
+  { k: "n_anuncios", t: "Anúncios", dica: "Anúncios veiculando / total (sem excluídos e arquivados)" },
   { k: "orcamento", t: "Orçamento" },
   { k: "vendas", t: "Vendas" },
   { k: "cpa", t: "CPA" },
@@ -93,7 +96,12 @@ export default async function Campanhas({ searchParams }: { searchParams: Promis
 
   // campanhas do período (sem o filtro de produto) com o produto ligado a cada uma
   const faTodas = filtroAds(iv, { ...sp, produto: undefined });
-  const [ads, vendas, objs, nomesFiltro, ligacoes, regras] = await Promise.all([
+  // todos os anúncios (para contar e para listar os que ainda não gastaram)
+  const fo: unknown[] = [];
+  let condAds = "";
+  if (sp.conta) { fo.push(sp.conta); condAds += ` AND ad.conta = $${fo.length}`; }
+  if (sp.produto) { fo.push(sp.produto); condAds += ` AND cj.pai_id IN (SELECT campaign_id FROM campanha_produto_efetivo WHERE checkout_id = $${fo.length})`; }
+  const [ads, vendas, objs, nomesFiltro, ligacoes, regras, todosAds] = await Promise.all([
     sql.query(
       `SELECT a.${N.ads}_id AS id, max(a.${N.ads}_name) AS nome,
               sum(a.gasto) AS gasto, sum(a.impressoes) AS impressoes, sum(a.cliques) AS cliques,
@@ -121,7 +129,34 @@ export default async function Campanhas({ searchParams }: { searchParams: Promis
            GROUP BY 1 HAVING sum(a.gasto) > 0 ORDER BY sum(a.gasto) DESC`, faTodas.params)
       : Promise.resolve([]),
     sql.query(`SELECT objeto_id, ativo, valor, hora, ultimo_dia::text AS ultimo_dia, ultimo_em, ultimo_ok, ultimo_msg FROM regras_orcamento`),
+    sql.query(
+      `SELECT ad.id, ad.nome, ad.status, ad.status_config, ad.pai_id AS adset_id, cj.pai_id AS campaign_id
+       FROM meta_objetos ad LEFT JOIN meta_objetos cj ON cj.id = ad.pai_id
+       WHERE ad.nivel = 'anuncio' AND coalesce(ad.status, '') NOT IN ('DELETED', 'ARCHIVED')${condAds}`, fo),
   ]);
+  type AdObj = { id: string; nome: string; status: string | null; status_config: string | null; adset_id: string | null; campaign_id: string | null };
+  const listaAds = todosAds as AdObj[];
+  // quantos anúncios cada conjunto / campanha tem (total e veiculando)
+  const contAds = new Map<string, ContAds>();
+  for (const a of listaAds) {
+    for (const pai of [a.adset_id, a.campaign_id]) {
+      if (!pai) continue;
+      const c = contAds.get(pai) || { total: 0, ativos: 0 };
+      c.total++;
+      if (a.status === "ACTIVE") c.ativos++;
+      contAds.set(pai, c);
+    }
+  }
+  // anúncios dentro do filtro atual (campanha / conjunto)
+  const escopoAds = listaAds.filter((a) => (!sp.campanha || a.campaign_id === sp.campanha) && (!sp.conjunto || a.adset_id === sp.conjunto));
+  const resumoAds = {
+    total: escopoAds.length,
+    veiculando: escopoAds.filter((a) => a.status === "ACTIVE").length,
+    analise: escopoAds.filter((a) => a.status === "IN_PROCESS" || a.status === "PENDING_REVIEW").length,
+    problema: escopoAds.filter((a) => ["DISAPPROVED", "WITH_ISSUES", "PENDING_BILLING_INFO"].includes(a.status || "")).length,
+    acimaPausado: escopoAds.filter((a) => a.status_config === "ACTIVE" && (a.status === "CAMPAIGN_PAUSED" || a.status === "ADSET_PAUSED")).length,
+    pausados: escopoAds.filter((a) => (a.status_config || a.status) === "PAUSED").length,
+  };
   const regraMap = new Map((regras as any[]).map((r) => [r.objeto_id, r]));
   const listaLigacoes = (ligacoes as any[]).map((c) => ({
     id: c.id, nome: c.nome || c.id, gasto: brl(c.gasto), produto: c.produto ?? null, manual: !!c.manual,
@@ -144,6 +179,14 @@ export default async function Campanhas({ searchParams }: { searchParams: Promis
     for (const k of ["vendas", "bruto", "fat", "pix_gerados", "pix_pagos", "pedidos", "perdas"] as const) l[k] = num(r[k]);
     if (!mapa.has(chave)) mapa.set(chave, l);
   }
+  // na aba Anúncios, mostra também os que ainda não gastaram no período (ex.: cópias novas):
+  // todos quando há campanha/conjunto escolhido; senão só os ligados
+  if (nivel === "anuncios") {
+    for (const a of escopoAds) {
+      if (mapa.has(a.id)) continue;
+      if (sp.campanha || sp.conjunto || a.status_config === "ACTIVE") mapa.set(a.id, vazio(a.id, a.nome || a.id));
+    }
+  }
   const objMap = new Map((objs as any[]).map((o) => [o.id, o]));
   for (const l of mapa.values()) {
     const o = l.id ? objMap.get(l.id) : null;
@@ -160,6 +203,10 @@ export default async function Campanhas({ searchParams }: { searchParams: Promis
         ultimo: r?.ultimo_dia && r?.ultimo_em ? { dia: r.ultimo_dia, ok: !!r.ultimo_ok, msg: r.ultimo_msg || "" } : null,
       };
       if (o.nome) l.nome = o.nome;
+    }
+    if (nivel !== "anuncios" && l.id) {
+      l.anuncios = contAds.get(l.id) || { total: 0, ativos: 0 };
+      l.n_anuncios = l.anuncios.ativos;
     }
   }
 
@@ -200,6 +247,11 @@ export default async function Campanhas({ searchParams }: { searchParams: Promis
     for (const k of ["gasto", "impressoes", "cliques", "cliques_link", "lp_views", "checkouts", "vendas", "bruto", "fat", "pix_gerados", "pix_pagos", "pedidos", "perdas"] as const) acc[k] += l[k];
     return acc;
   }, vazio(null, "Total"));
+  if (nivel !== "anuncios") {
+    tot.anuncios = linhas.reduce((s, l) => ({ total: s.total + (l.anuncios?.total || 0), ativos: s.ativos + (l.anuncios?.ativos || 0) }), { total: 0, ativos: 0 });
+  }
+  const colunas = nivel === "anuncios" ? COLUNAS.filter((c) => c.k !== "n_anuncios") : COLUNAS;
+  const an = nivel === "anuncios" ? { de: iv.deDia, ate: iv.ateDia } : null;
 
   const manter = { st: sp.st, res: sp.res, ordem: sp.ordem, dir: sp.dir };
   const nomeFiltro = (id?: string) => (id ? (nomesFiltro as any[]).find((o) => o.id === id)?.nome || id : "");
@@ -221,6 +273,7 @@ export default async function Campanhas({ searchParams }: { searchParams: Promis
           <Link key={k} className={k === nivel ? "on" : ""}
             href={linkCom("/painel/campanhas", sp, { ...manter, nivel: k, campanha: k === "campanhas" ? undefined : sp.campanha, conjunto: k === "anuncios" ? sp.conjunto : undefined })}>
             {NIVEIS[k].titulo}
+            {k === "anuncios" && resumoAds.total > 0 && <span className="cont">{resumoAds.total}</span>}
           </Link>
         ))}
         {(sp.campanha || sp.conjunto) && (
@@ -240,6 +293,17 @@ export default async function Campanhas({ searchParams }: { searchParams: Promis
         </div>
       )}
 
+      {nivel === "anuncios" && resumoAds.total > 0 && (
+        <div className="an-resumo">
+          <span><b>{resumoAds.total}</b> anúncio{resumoAds.total === 1 ? "" : "s"}{sp.conjunto ? " neste conjunto" : sp.campanha ? " nesta campanha" : ""}</span>
+          <span className="tag ok">{resumoAds.veiculando} veiculando</span>
+          {resumoAds.analise > 0 && <span className="tag wait">{resumoAds.analise} em análise</span>}
+          {resumoAds.problema > 0 && <span className="tag bad">{resumoAds.problema} com problema</span>}
+          {resumoAds.acimaPausado > 0 && <span className="tag muted" title="Ligados, mas a campanha ou o conjunto está pausado">{resumoAds.acimaPausado} parados pelo nível acima</span>}
+          {resumoAds.pausados > 0 && <span className="tag muted">{resumoAds.pausados} pausado{resumoAds.pausados === 1 ? "" : "s"}</span>}
+        </div>
+      )}
+
       <FiltrosCampanhas total={todas.length} mostrando={linhas.length} />
 
       <section className="box sem-pad tabela-desktop">
@@ -249,7 +313,7 @@ export default async function Campanhas({ searchParams }: { searchParams: Promis
               <tr>
                 <th className="fixa">{N.um}</th>
                 <th>Status</th>
-                {COLUNAS.map((c) => (
+                {colunas.map((c) => (
                   <th key={c.k} title={c.dica}>
                     <Link href={ordLink(c.k)} className={ord === c.k ? "ord on" : "ord"}>
                       {c.t}{ord === c.k ? (desc ? " ↓" : " ↑") : ""}
@@ -259,11 +323,11 @@ export default async function Campanhas({ searchParams }: { searchParams: Promis
               </tr>
             </thead>
             <tbody>
-              {linhas.length === 0 && <tr><td colSpan={COLUNAS.length + 2} className="vazio">{todas.length ? "Nenhum item com esses filtros." : "Nenhum dado no período."}</td></tr>}
-              {linhas.map((l) => <LinhaTabela key={l.id || "sem"} l={l} link={drill(l)} />)}
+              {linhas.length === 0 && <tr><td colSpan={colunas.length + 2} className="vazio">{todas.length ? "Nenhum item com esses filtros." : "Nenhum dado no período."}</td></tr>}
+              {linhas.map((l) => <LinhaTabela key={l.id || "sem"} l={l} link={drill(l)} an={an} comAds={nivel !== "anuncios"} />)}
             </tbody>
             {linhas.length > 0 && (
-              <tfoot><LinhaTabela l={tot} link={null} total /></tfoot>
+              <tfoot><LinhaTabela l={tot} link={null} total comAds={nivel !== "anuncios"} /></tfoot>
             )}
           </table>
         </div>
@@ -277,7 +341,9 @@ export default async function Campanhas({ searchParams }: { searchParams: Promis
             <div key={l.id || "sem"} className="ccard">
               <div className="ccard-top">
                 <div className="ccard-nome">
-                  {link ? <Link href={link}>{l.nome}</Link> : <b>{l.nome}</b>}
+                  {link ? <Link href={link}>{l.nome}</Link> : an && l.id ? <Anuncio id={l.id} nome={l.nome} {...an} /> : <b>{l.nome}</b>}
+                  {an && l.id && <Anuncio id={l.id} nome={l.nome} {...an} modo="duplicar" />}
+                  {l.anuncios && <small className="muted"> · {l.anuncios.ativos}/{l.anuncios.total} anúncios</small>}
                 </div>
                 {l.id && l.status && <StatusCelula l={l} stTxt={(STATUS_META[l.status] || [l.status])[0]} stCls={(STATUS_META[l.status] || [l.status, "muted"])[1]} />}
               </div>
@@ -307,7 +373,7 @@ export default async function Campanhas({ searchParams }: { searchParams: Promis
       </section>
       <p className="nota">
         Gasto, impressões, cliques e IC vêm da Meta Ads; vendas, faturamento e PIX vêm da Wiapy, ligados pelo ID no final de cada UTM
-        (ex.: <code>Campanha X|1201…</code>). <b>Conexão</b> = visitas ÷ cliques: abaixo de 50% indica página lenta ou link com problema. Clique no nome para descer de nível.
+        (ex.: <code>Campanha X|1201…</code>). <b>Conexão</b> = visitas ÷ cliques: abaixo de 50% indica página lenta ou link com problema. Clique no nome para descer de nível; na aba Anúncios, o nome abre os detalhes e ⧉ duplica.
       </p>
       {nivel === "campanhas" && !sp.campanha && (
         <ProdutoCampanhas campanhas={listaLigacoes} produtos={ctx.produtos} semProduto={semProduto.length} aberto={!!sp.produto && semProduto.length > 0} />
@@ -316,7 +382,7 @@ export default async function Campanhas({ searchParams }: { searchParams: Promis
   );
 }
 
-function LinhaTabela({ l, link, total }: { l: Linha; link: string | null; total?: boolean }) {
+function LinhaTabela({ l, link, total, an, comAds }: { l: Linha; link: string | null; total?: boolean; an?: { de: string; ate: string } | null; comAds?: boolean }) {
   const m = metricas(l);
   const [stTxt, stCls] = l.status ? STATUS_META[l.status] || [l.status, "muted"] : ["—", ""];
   const cor = (v: number | null) => (v == null ? "" : v >= 0 ? "verde" : "vermelho");
@@ -324,12 +390,18 @@ function LinhaTabela({ l, link, total }: { l: Linha; link: string | null; total?
   return (
     <tr className={total ? "total" : ""}>
       <td className="fixa nome">
-        {link ? <Link href={link}>{l.nome}</Link> : l.nome}
+        {link ? <Link href={link}>{l.nome}</Link> : !total && an && l.id ? <Anuncio id={l.id} nome={l.nome} {...an} /> : l.nome}
+        {!total && an && l.id && <Anuncio id={l.id} nome={l.nome} {...an} modo="duplicar" />}
         {!total && l.id && <small>{l.id}</small>}
       </td>
       <td className="st">
         {total ? "" : <StatusCelula l={l} stTxt={stTxt} stCls={stCls} />}
       </td>
+      {comAds && (
+        <td className="n-ads" title="veiculando / total">
+          {l.anuncios ? (link ? <Link href={link}><b>{l.anuncios.ativos}</b><small>/ {l.anuncios.total}</small></Link> : <><b>{l.anuncios.ativos}</b><small>/ {l.anuncios.total}</small></>) : "—"}
+        </td>
+      )}
       <td>{total ? "—" : l.id && l.orcamento && l.tipoOrc ? (
         <>
           <EditaOrcamento id={l.id} valor={Number(l.orcamento)} tipo={l.tipoOrc} />
