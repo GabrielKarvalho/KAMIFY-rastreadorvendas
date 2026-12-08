@@ -96,13 +96,15 @@ export async function POST(req: NextRequest) {
       const msg = String(e?.message || e);
       await sql`INSERT INTO meta_acoes (objeto_id, nivel, nome, acao, de, para, ok, resposta)
                 VALUES (${id}, 'anuncio', ${obj.nome}, 'duplicar', ${id}, ${destino}, false, ${msg.slice(0, 500)})`;
-      erros.push(
-        erroInstagram(msg)
-          ? "A Meta recusou a cópia por causa da conta de Instagram ligada à Página. Abra o anúncio no Gerenciador, em Identidade escolha \"Usar Página do Facebook\" (ou conecte o Instagram à conta de anúncios) e tente de novo. Detalhe: " + msg
-          : /ads_management|permission|permiss/i.test(msg)
-          ? "O token da Meta não tem permissão para criar anúncios (ads_management). Veja as instruções em Parâmetros UTM → Controle de campanhas."
-          : msg,
-      );
+      // sempre mostra o texto real da Meta; a dica vem junto
+      const dica = erroInstagram(msg)
+        ? "Dica: a Meta recusou por causa da conta de Instagram ligada à Página. No Gerenciador, em Identidade, escolha \"Usar Página do Facebook\" ou conecte um Instagram à conta de anúncios."
+        : /page|página/i.test(msg) && /permiss/i.test(msg)
+        ? "Dica: o usuário do sistema do token precisa ter a Página como ativo, com permissão de criar anúncios (Configurações do negócio → Usuários do sistema → Atribuir ativos → Páginas)."
+        : /ads_management/i.test(msg)
+        ? "Dica: o token precisa da permissão ads_management."
+        : "";
+      erros.push(`Meta: ${msg}${dica ? ` — ${dica}` : ""}`);
       break; // se uma cópia falhou, as próximas falhariam pelo mesmo motivo
     }
   }
