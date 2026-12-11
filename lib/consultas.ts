@@ -81,6 +81,13 @@ export const SQL_TOTAIS_ADS = `
 /** Percentual de imposto opcional (ex.: IMPOSTO_PCT=6 para Simples) sobre o faturamento bruto. */
 export const impostoPct = () => Math.max(0, Number(process.env.IMPOSTO_PCT || 0)) / 100;
 
+/** Imposto que a Meta soma na cobrança do cartão/PIX (PIS/COFINS + ISS) e que o Gerenciador não mostra no "gasto".
+ *  Padrão 12,15%. Mude com META_IMPOSTO_PCT (0 desliga). */
+export const impostoMetaPct = () => {
+  const v = process.env.META_IMPOSTO_PCT;
+  return Math.max(0, Number(v === undefined || v === "" ? 12.15 : v)) / 100;
+};
+
 /** Lista de produtos e contas para os filtros do topo, e sincroniza a Meta se preciso. */
 export async function contexto(iv: Intervalo, sp: SP) {
   await garantirSchema();

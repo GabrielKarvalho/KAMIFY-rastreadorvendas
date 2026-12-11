@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { sql, garantirSchema } from "@/lib/db";
 import { estaLogado } from "@/lib/auth";
 import { adsConfigurado, graphGet } from "@/lib/meta-ads";
-import { impostoPct } from "@/lib/consultas";
+import { impostoMetaPct, impostoPct } from "@/lib/consultas";
 import { inicioDia, somaDia, diaSP } from "@/lib/filtros";
 
 export const runtime = "nodejs";
@@ -76,7 +76,7 @@ export async function GET(req: NextRequest) {
     for (const k of Object.keys(s)) s[k] += d[k];
     return s;
   }, { gasto: 0, impressoes: 0, cliques: 0, visitas: 0, ic: 0, vendas: 0, bruto: 0, fat: 0, pix_gerados: 0 } as Record<string, number>);
-  const lucro = tot.fat - tot.gasto - Math.round(tot.bruto * impostoPct());
+  const lucro = tot.fat - tot.gasto - Math.round(tot.gasto * impostoMetaPct()) - Math.round(tot.bruto * impostoPct());
 
   // ---- dados da Meta: criativo, links e problemas ----
   let meta: any = null;

@@ -42,7 +42,7 @@ utm_source=FB&utm_campaign={{campaign.name}}|{{campaign.id}}&utm_medium={{adset.
 
 ## Como os números são calculados
 
-- **Faturamento líquido** = valor pago − taxa da Wiapy. **Lucro** = líquido − gasto em ads − imposto (`IMPOSTO_PCT`, opcional).
+- **Faturamento líquido** = valor pago − taxa da Wiapy. **Lucro** = líquido − gasto em ads − imposto da Meta (`META_IMPOSTO_PCT`, padrão 12,15% sobre o gasto) − imposto (`IMPOSTO_PCT`, opcional).
 - **ROAS** = líquido ÷ gasto · **ROI** = lucro ÷ gasto · **CPA** = gasto ÷ vendas · **ARPU** = líquido ÷ vendas · **Margem** = lucro ÷ líquido.
 - Vendas entram pela data de criação da transação (horário de Brasília). Gasto é por dia, no fuso da conta de anúncios.
 - Venda e gasto se ligam pelo ID depois do `|` na UTM. Vendas sem UTM aparecem como "(sem UTM / não identificado)".

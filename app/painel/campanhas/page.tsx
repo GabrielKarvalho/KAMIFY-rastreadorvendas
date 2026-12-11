@@ -4,7 +4,7 @@ import { sql } from "@/lib/db";
 import { estaLogado } from "@/lib/auth";
 import Topbar from "@/components/Topbar";
 import AvisoMeta from "@/components/AvisoMeta";
-import { contexto, filtroAds, filtroVendas, impostoPct } from "@/lib/consultas";
+import { contexto, filtroAds, filtroVendas, impostoMetaPct, impostoPct } from "@/lib/consultas";
 import { STATUS_META } from "@/lib/meta-ads";
 import { ChaveStatus, EditaOrcamento, RegraOrcamento } from "@/components/Controles";
 import { REGRA_HORA_PADRAO, REGRA_VALOR_PADRAO } from "@/lib/regras";
@@ -58,7 +58,7 @@ const COLUNAS: { k: string; t: string; dica?: string }[] = [
 
 function metricas(l: Linha) {
   const imposto = Math.round(l.bruto * impostoPct());
-  const lucro = l.fat - l.gasto - imposto;
+  const lucro = l.fat - l.gasto - Math.round(l.gasto * impostoMetaPct()) - imposto;
   return {
     lucro,
     cpa: l.vendas && l.gasto ? l.gasto / l.vendas : null,

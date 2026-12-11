@@ -6,7 +6,7 @@ import Topbar from "@/components/Topbar";
 import AvisoMeta from "@/components/AvisoMeta";
 import GastoManual from "@/components/GastoManual";
 import { Barras, Card, Funil, Linha } from "@/components/Graficos";
-import { contexto, filtroAds, filtroVendas, impostoPct, SQL_TOTAIS_ADS, SQL_TOTAIS_VENDAS } from "@/lib/consultas";
+import { contexto, filtroAds, filtroVendas, impostoMetaPct, impostoPct, SQL_TOTAIS_ADS, SQL_TOTAIS_VENDAS } from "@/lib/consultas";
 import { brl, diaSP, intervalo, inteiro, linkCom, num, pct, TZ, vezes, type SP } from "@/lib/filtros";
 
 export const dynamic = "force-dynamic";
@@ -74,7 +74,9 @@ export default async function Painel({ searchParams }: { searchParams: Promise<S
   const vendas = num(t.vendas);
   const liquido = num(t.liquido);
   const imposto = Math.round(num(t.bruto) * impostoPct());
-  const lucro = liquido - gasto - imposto;
+  const taxaMeta = impostoMetaPct();
+  const impostoMeta = Math.round(gasto * taxaMeta);
+  const lucro = liquido - gasto - impostoMeta - imposto;
   const roas = gasto > 0 ? liquido / gasto : 0;
 
   // série do gráfico
@@ -127,6 +129,18 @@ export default async function Painel({ searchParams }: { searchParams: Promise<S
         <Card titulo="ARPU" valor={vendas ? brl(liquido / vendas) : "—"} />
         <Card titulo="ROAS" valor={gasto ? vezes(liquido, gasto) : "—"} cor={gasto && roas < 1 ? "vermelho" : "azul"} selo={seloRoas} />
       </section>
+
+      {taxaMeta > 0 && (
+        <section className="box imposto-meta">
+          <h2>🧾 Imposto da Meta</h2>
+          <div className="im-linhas">
+            <div><small>Gasto em ads</small><b>{brl(gasto)}</b></div>
+            <div><small>Imposto ({(taxaMeta * 100).toFixed(2).replace(".", ",")}%)</small><b className="vermelho">{brl(impostoMeta)}</b></div>
+            <div><small>Total cobrado no cartão</small><b>{brl(gasto + impostoMeta)}</b></div>
+          </div>
+          <p className="im-nota">PIS/COFINS + ISS que a Meta soma na fatura e o Gerenciador não mostra. Já descontado do lucro.</p>
+        </section>
+      )}
 
       <section className="grade g4">
         <Card titulo="Vendas aprovadas" valor={inteiro(vendas)} extra={brl(t.bruto)} grande />

@@ -571,3 +571,14 @@ code.gv-url { color: var(--text-2); padding: 6px 8px; line-height: 1.5; }
   .gaveta { width: 100%; border-left: 0; }
   .gv-kpis { grid-template-columns: repeat(3, 1fr); }
 }
+
+/* Imposto da Meta */
+.imposto-meta .im-linhas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.imposto-meta .im-linhas div { display: flex; flex-direction: column; gap: 4px; }
+.imposto-meta .im-linhas small { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
+.imposto-meta .im-linhas b { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.imposto-meta .im-nota { color: var(--muted); font-size: 12.5px; margin: 14px 0 0; }
+@media (max-width: 600px) {
+  .imposto-meta .im-linhas b { font-size: 16px; }
+  .imposto-meta .im-linhas small { font-size: 10.5px; }
+}
