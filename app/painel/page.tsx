@@ -114,7 +114,10 @@ export default async function Painel({ searchParams }: { searchParams: Promise<S
       <section className="grade g6">
         <Card titulo="Faturamento" sufixo="líquido" valor={brl(liquido)} extra={`Bruto ${brl(t.bruto)} · taxas ${brl(t.taxas)}`} />
         <Card titulo="Lucro" sufixo="líquido" valor={brl(lucro)} cor={lucro >= 0 ? "verde" : "vermelho"} selo={seloLucro}
-          extra={imposto ? `Imposto ${brl(imposto)}` : undefined} />
+          extra={[
+            impostoMeta ? `Sem imposto ${brl(lucro + impostoMeta)} · imposto Meta ${brl(impostoMeta)}` : null,
+            imposto ? `Imposto ${brl(imposto)}` : null,
+          ].filter(Boolean).join(" · ") || undefined} />
         <div className="card">
           <span className="ct">Gasto em ads</span>
           <strong>{brl(gasto)}</strong>
