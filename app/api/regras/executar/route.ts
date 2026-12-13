@@ -1,13 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { iguais } from "@/lib/auth";
 import { executarRegrasDevidas } from "@/lib/regras";
+import { executarRegrasGasto } from "@/lib/regras-gasto";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 /**
- * Reserva do agendamento: chamado a cada 5 min pelo GitHub Actions.
+ * Chamado a cada 5 min pelo GitHub Actions: reserva das regras de orçamento e execução das regras de gasto.
  * Se CRON_SECRET estiver definido, exige ?chave=... ou header Authorization: Bearer ...
  */
 export async function GET(req: NextRequest) {
@@ -17,5 +18,7 @@ export async function GET(req: NextRequest) {
     if (!iguais(veio, segredo)) return NextResponse.json({ ok: false }, { status: 401 });
   }
   const feitas = await executarRegrasDevidas();
-  return NextResponse.json({ ok: true, feitas });
+  // regras de gasto ("gastou R$ X sem venda → pausa"): independentes das de orçamento
+  const gasto = await executarRegrasGasto().catch((e) => [`erro: ${e?.message || e}`]);
+  return NextResponse.json({ ok: true, feitas, gasto });
 }

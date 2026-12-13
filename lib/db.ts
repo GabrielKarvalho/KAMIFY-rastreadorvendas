@@ -189,6 +189,39 @@ export function garantirSchema() {
           criado_em     TIMESTAMPTZ NOT NULL DEFAULT now()
         )`;
       await sql`ALTER TABLE regras_orcamento ADD COLUMN IF NOT EXISTS tentativas INTEGER NOT NULL DEFAULT 0`;
+      // ---- Regras de gasto: "gastou R$ X sem venda → pausa" ----
+      await sql`
+        CREATE TABLE IF NOT EXISTS regras_gasto (
+          id            BIGSERIAL PRIMARY KEY,
+          nome          TEXT,
+          ativo         BOOLEAN NOT NULL DEFAULT true,
+          nivel         TEXT NOT NULL DEFAULT 'anuncio',  -- anuncio | conjunto | campanha
+          campanha_id   TEXT,                            -- só dentro desta campanha (NULL = todas)
+          nome_contem   TEXT,                            -- só itens cujo nome contém este texto
+          gasto_min     INTEGER NOT NULL,                -- centavos
+          vendas_max    INTEGER NOT NULL DEFAULT 0,      -- pausa se tiver no máximo N vendas pagas
+          periodo       TEXT NOT NULL DEFAULT 'hoje',    -- hoje | 3d | 7d
+          respeitar_pix BOOLEAN NOT NULL DEFAULT true,   -- não pausa se houver PIX gerado nos últimos 30 min
+          acao          TEXT NOT NULL DEFAULT 'pausar',  -- pausar | avisar
+          ultimo_em     TIMESTAMPTZ,
+          ultimo_msg    TEXT,
+          criado_em     TIMESTAMPTZ NOT NULL DEFAULT now()
+        )`;
+      await sql`
+        CREATE TABLE IF NOT EXISTS regras_gasto_disparos (
+          regra_id   BIGINT NOT NULL,
+          objeto_id  TEXT NOT NULL,
+          dia        DATE NOT NULL,                      -- dia (Brasília): cada item dispara no máximo 1x por dia por regra
+          em         TIMESTAMPTZ NOT NULL DEFAULT now(),
+          nivel      TEXT,
+          nome       TEXT,
+          gasto      INTEGER,
+          vendas     INTEGER,
+          acao       TEXT,
+          ok         BOOLEAN,
+          msg        TEXT,
+          PRIMARY KEY (regra_id, objeto_id, dia)
+        )`;
     })().catch((e) => {
       schemaPronto = null;
       throw e;

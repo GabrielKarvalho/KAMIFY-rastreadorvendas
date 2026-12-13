@@ -9,6 +9,7 @@ const ICONES: Record<string, React.ReactNode> = {
   campanhas: <path d="M3 11v2a1 1 0 0 0 1 1h2l5 4V6L6 10H4a1 1 0 0 0-1 1zm13-3a5 5 0 0 1 0 8m2.5-10.5a8.5 8.5 0 0 1 0 13" />,
   vendas: <><circle cx="12" cy="12" r="9" /><path d="M14.8 9.2c-.6-.8-1.6-1.2-2.8-1.2-1.7 0-3 .9-3 2.2 0 3 6 1.6 6 4.6 0 1.3-1.3 2.2-3 2.2-1.3 0-2.4-.5-3-1.4M12 6v2m0 8v2" /></>,
   utm: <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />,
+  regras: <path d="M13 3 4 14h7l-1 7 9-11h-7z" />,
   importar: <path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />,
 };
 
@@ -16,6 +17,7 @@ const ITENS = [
   { href: "/painel", rotulo: "Painel", icone: "painel" },
   { href: "/painel/campanhas", rotulo: "Campanhas", icone: "campanhas" },
   { href: "/painel/vendas", rotulo: "Vendas", icone: "vendas" },
+  { href: "/painel/regras", rotulo: "Regras", icone: "regras" },
   { href: "/painel/importar", rotulo: "Importar", icone: "importar" },
   { href: "/painel/utm", rotulo: "Parâmetros UTM", icone: "utm", curto: "UTM" },
 ];
