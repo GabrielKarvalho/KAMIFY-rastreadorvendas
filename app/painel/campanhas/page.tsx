@@ -118,7 +118,7 @@ export default async function Campanhas({ searchParams }: { searchParams: Promis
               count(*) AS pedidos,
               count(*) FILTER (WHERE v.status IN ('refunded','chargedback')) AS perdas
        FROM vendas v WHERE ${fv.where} GROUP BY 1`, fv.params),
-    sql.query(`SELECT id, nome, status, status_config, orcamento, tipo_orcamento, pai_id FROM meta_objetos WHERE nivel = $1`, [N.obj]),
+    sql.query(`SELECT id, nome, status, status_config, orcamento, tipo_orcamento, pai_id, conta FROM meta_objetos WHERE nivel = $1`, [N.obj]),
     sql.query(`SELECT id, nome FROM meta_objetos WHERE id = ANY($1)`, [[sp.campanha, sp.conjunto].filter(Boolean)]),
     nivel === "campanhas" && !sp.campanha
       ? sql.query(
@@ -185,6 +185,26 @@ export default async function Campanhas({ searchParams }: { searchParams: Promis
     for (const a of escopoAds) {
       if (mapa.has(a.id)) continue;
       if (sp.campanha || sp.conjunto || a.status_config === "ACTIVE") mapa.set(a.id, vazio(a.id, a.nome || a.id));
+    }
+  }
+  // nas abas Campanhas e Conjuntos, mostra também as ligadas que ainda não gastaram no período
+  // (ex.: campanha nova esperando entrar em veiculação); com campanha escolhida, mostra todos os conjuntos dela
+  if (nivel !== "anuncios") {
+    const prodDe = new Map<string, string>();
+    if (sp.produto) {
+      const ef = (await sql.query(`SELECT campaign_id, checkout_id FROM campanha_produto_efetivo`)) as any[];
+      for (const e of ef) prodDe.set(String(e.campaign_id), String(e.checkout_id ?? ""));
+    }
+    for (const o of objs as any[]) {
+      if (mapa.has(o.id)) continue;
+      if (["DELETED", "ARCHIVED"].includes(o.status || "")) continue;
+      if (sp.conta && o.conta !== sp.conta) continue;
+      const campId = nivel === "campanhas" ? o.id : o.pai_id;
+      if (nivel === "conjuntos" && sp.campanha && o.pai_id !== sp.campanha) continue;
+      // filtro de produto: entra se a campanha é desse produto ou ainda não tem produto ligado (sem vendas ainda)
+      if (sp.produto && prodDe.has(campId) && prodDe.get(campId) !== sp.produto) continue;
+      const mostrar = (o.status_config || o.status) === "ACTIVE" || (nivel === "conjuntos" && !!sp.campanha);
+      if (mostrar) mapa.set(o.id, vazio(o.id, o.nome || o.id));
     }
   }
   const objMap = new Map((objs as any[]).map((o) => [o.id, o]));
