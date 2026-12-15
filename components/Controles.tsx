@@ -1,6 +1,6 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 const brl = (c: number) => (c / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
@@ -18,6 +18,8 @@ async function enviar(body: object) {
 export function ChaveStatus({ id, ativo, nome }: { id: string; ativo: boolean; nome: string }) {
   const router = useRouter();
   const [on, setOn] = useState(ativo);
+  // quando o painel relê a Meta (Atualizar / trocar período), a chave segue o status novo
+  useEffect(() => setOn(ativo), [ativo]);
   const [carregando, setCarregando] = useState(false);
   const [confirmar, setConfirmar] = useState(false);
   const [erro, setErro] = useState("");

@@ -183,8 +183,6 @@ export async function sincronizarMeta(deDia: string, ateDia: string, forcar = fa
   for (const conta of contasConfiguradas()) {
     // métricas do período: 10 min se inclui hoje; 6 h se for só passado
     await comCache(`${conta}:${deDia}:${ateDia}`, incluiHoje ? 10 : 360, () => sincronizarConta(conta, deDia, ateDia));
-    // se a leitura de métricas falhou, nem tenta o resto (não insistir com a Meta)
-    if (erros.length) break;
     // status ligado/desligado muda a qualquer hora no Gerenciador: relê a cada 3 min (são poucas chamadas)
     await comCache(`${conta}:objetos`, 3, () => sincronizarObjetos(conta));
   }

@@ -456,10 +456,13 @@ function StatusCelula({ l, stTxt, stCls }: { l: Linha; stTxt: string; stCls: str
   if (!l.id || !l.status) return <>—</>;
   const ligado = (l.statusConfig || l.status) === "ACTIVE";
   const mostraTag = !(l.status === "ACTIVE" || (l.status === "PAUSED" && !ligado));
+  // ligada na Meta, mas com todos os conjuntos/anúncios desligados: na prática não está rodando
+  const semVeicular = l.status === "ACTIVE" && !!l.anuncios && l.anuncios.ativos === 0;
   return (
     <span className="st-wrap">
       <ChaveStatus id={l.id} ativo={ligado} nome={l.nome} />
       {mostraTag && <span className={`tag ${stCls}`}>{stTxt}</span>}
+      {semVeicular && <span className="tag wait" title="Ligada, mas nenhum anúncio dentro dela está veiculando">Sem anúncio rodando</span>}
     </span>
   );
 }
