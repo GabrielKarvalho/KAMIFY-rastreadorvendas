@@ -106,7 +106,7 @@ async function sincronizarConta(conta: string, deDia: string, ateDia: string) {
 
 }
 
-/** Status, orçamento e saldo: muda pouco, então é lido no máximo 1x por hora. */
+/** Status, orçamento e saldo: lido no máximo a cada 3 min (ou na hora pelo botão Atualizar). */
 async function sincronizarObjetos(conta: string) {
   const [camps, sets, ads, info] = await Promise.all([
     graph(`${conta}/campaigns`, { fields: "id,name,status,effective_status,daily_budget,lifetime_budget" }),
@@ -185,7 +185,8 @@ export async function sincronizarMeta(deDia: string, ateDia: string, forcar = fa
     await comCache(`${conta}:${deDia}:${ateDia}`, incluiHoje ? 10 : 360, () => sincronizarConta(conta, deDia, ateDia));
     // se a leitura de métricas falhou, nem tenta o resto (não insistir com a Meta)
     if (erros.length) break;
-    await comCache(`${conta}:objetos`, 60, () => sincronizarObjetos(conta));
+    // status ligado/desligado muda a qualquer hora no Gerenciador: relê a cada 3 min (são poucas chamadas)
+    await comCache(`${conta}:objetos`, 3, () => sincronizarObjetos(conta));
   }
   return erros.length ? [...new Set(erros)].join(" · ") : null;
 }
