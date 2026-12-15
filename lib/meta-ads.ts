@@ -137,6 +137,15 @@ async function sincronizarObjetos(conta: string) {
     );
   }
 
+  // A Meta não devolve itens excluídos nessas listas. O que estava no banco e sumiu da lista foi excluído
+  // (ou arquivado): marca como excluído, senão ficaria "Ativo" para sempre com o último status lido.
+  for (const [nivel, lista] of [["campanha", camps], ["conjunto", sets], ["anuncio", ads]] as const) {
+    const ids = lista.map((o: any) => String(o.id));
+    await sql`UPDATE meta_objetos SET status = 'DELETED', status_config = 'DELETED', atualizado_em = now()
+              WHERE conta = ${conta} AND nivel = ${nivel} AND NOT (id = ANY(${ids}))
+                AND coalesce(status, '') NOT IN ('DELETED', 'ARCHIVED')`;
+  }
+
   const a = info[0] || {};
   await sql`
     INSERT INTO meta_contas (id, nome, saldo_texto, saldo, gasto_total, limite, status, moeda)

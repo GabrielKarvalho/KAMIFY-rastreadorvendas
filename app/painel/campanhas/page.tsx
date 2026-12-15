@@ -454,6 +454,8 @@ function LinhaTabela({ l, link, total, an, comAds }: { l: Linha; link: string | 
 
 function StatusCelula({ l, stTxt, stCls }: { l: Linha; stTxt: string; stCls: string }) {
   if (!l.id || !l.status) return <>—</>;
+  // excluído / arquivado na Meta: não dá mais para ligar, só mostra o status (os dados do período continuam)
+  if (l.status === "DELETED" || l.status === "ARCHIVED") return <span className={`tag ${stCls}`}>{stTxt}</span>;
   const ligado = (l.statusConfig || l.status) === "ACTIVE";
   const mostraTag = !(l.status === "ACTIVE" || (l.status === "PAUSED" && !ligado));
   // ligada na Meta, mas com todos os conjuntos/anúncios desligados: na prática não está rodando
