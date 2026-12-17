@@ -70,6 +70,19 @@ export default async function Utm() {
         </div>
       </section>
 
+      <section className="box">
+        <h2>Webhook da Wiven</h2>
+        <p className="texto">
+          Wiven → Integrações → Webhooks → novo webhook com a URL abaixo e todos os eventos. Depois copie o valor da
+          coluna <b>Token</b> para a variável <code>WIVEN_WEBHOOK_TOKEN</code> na Vercel e faça o redeploy.
+          {process.env.WIVEN_WEBHOOK_TOKEN ? " (token configurado)" : " (token ainda não configurado)"}
+        </p>
+        <div className="codigo">
+          <code>{webhook}/wiven</code>
+          <Copiar texto={`${webhook}/wiven`} />
+        </div>
+      </section>
+
       <form action="/api/logout" method="post" className="sair-mobile">
         <button className="chip">Sair da conta</button>
       </form>

@@ -66,6 +66,10 @@ export function garantirSchema() {
           valor       INTEGER,
           payload     JSONB
         )`;
+      // ---- Várias gateways (wiapy, wiven...) ----
+      await sql`ALTER TABLE vendas ADD COLUMN IF NOT EXISTS gateway TEXT NOT NULL DEFAULT 'wiapy'`;
+      await sql`ALTER TABLE webhook_log ADD COLUMN IF NOT EXISTS gateway TEXT NOT NULL DEFAULT 'wiapy'`;
+      await sql`ALTER TABLE carrinhos ADD COLUMN IF NOT EXISTS gateway TEXT NOT NULL DEFAULT 'wiapy'`;
       // ---- Meta Ads ----
       await sql`
         CREATE TABLE IF NOT EXISTS ads_diario (

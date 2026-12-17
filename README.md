@@ -1,6 +1,6 @@
 # Kamify — rastreador de vendas
 
-Projeto Next.js independente da landing. Recebe os webhooks da Wiapy, grava no Postgres (Neon), puxa gasto e métricas
+Projeto Next.js independente da landing. Recebe os webhooks da Wiapy e da Wiven, grava no Postgres (Neon), puxa gasto e métricas
 da Meta Ads, envia o Purchase pela API de Conversões e mostra tudo num painel com senha.
 
 | Rota | O que é |
@@ -10,6 +10,7 @@ da Meta Ads, envia o Purchase pela API de Conversões e mostra tudo num painel c
 | `/painel/vendas` | Todas as transações, com filtros por status e busca |
 | `/painel/utm` | Parâmetros de URL para copiar e URL do webhook |
 | `POST /api/venda` | Webhook da Wiapy |
+| `POST /api/venda/wiven` | Webhook da Wiven |
 | `/api/exportar` | CSV das vendas (botão Exportar) |
 
 ## Subir (GitHub + Vercel)
@@ -31,6 +32,16 @@ da Meta Ads, envia o Purchase pela API de Conversões e mostra tudo num painel c
   Escolha UM:
   - desmarque "Pagamento aprovado" nessa integração e deixe o rastreador enviar (recomendado), **ou**
   - deixe a Wiapy enviar e coloque `META_CAPI_ATIVO=false` aqui.
+
+## Wiven
+
+- **Integrações → Webhooks**: URL `https://SEU-PROJETO.vercel.app/api/venda/wiven`, todos os eventos.
+- Copie o valor da coluna **Token** para a variável `WIVEN_WEBHOOK_TOKEN` na Vercel e faça o redeploy.
+- Teste pelo ícone de frasco ao lado do webhook: resposta 200 = funcionando. Todo aviso fica em `webhook_log` (gateway `wiven`).
+- As vendas entram na mesma tabela, com id `wiven_<id da transação>` e `gateway = 'wiven'`; painel, CAPI e recuperação de PIX valem igual.
+- Se a Wiven mandar os valores em reais (ex.: 29.90 em vez de 2990), defina `WIVEN_VALORES_EM_REAIS=true`.
+- Se houver integração de Pixel/CAPI ligada dentro da Wiven, desligue o Purchase lá para não duplicar.
+- Para adicionar outra gateway: crie `app/api/venda/<gateway>/route.ts` que converta o webhook e chame `registrarVenda` (`lib/vendas.ts`).
 
 ## UTMs nos anúncios
 
