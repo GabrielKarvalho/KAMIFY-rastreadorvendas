@@ -103,6 +103,7 @@ export async function POST(req: NextRequest) {
     p?.token ?? req.headers.get("x-webhook-token") ?? (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, ""),
   ).trim();
   if (!esperado || !iguais(recebido, esperado)) {
+    console.warn("[wiven] 401 token inválido", { tokenConfigurado: !!esperado, veioToken: !!recebido });
     return NextResponse.json({ ok: false, erro: "token inválido" }, { status: 401 });
   }
 
@@ -112,6 +113,18 @@ export async function POST(req: NextRequest) {
   const semToken = { ...p, token: undefined }; // não guarda o token no banco
   await sql`INSERT INTO webhook_log (gateway, payment_id, status, payload)
             VALUES ('wiven', ${txt(t.id)}, ${evento || "desconhecido"}, ${JSON.stringify(semToken)}::jsonb)`;
+
+  // Só o evento e os NOMES dos campos (sem valores, sem dados do cliente), para conferir o formato da Wiven.
+  const chaves = (o: any) => (o && typeof o === "object" && !Array.isArray(o) ? Object.keys(o) : []);
+  console.log("[wiven] aviso", JSON.stringify({
+    evento,
+    raiz: chaves(p).filter((k) => k !== "token"),
+    transaction: chaves(t),
+    item: chaves(Array.isArray(t.orderItems) ? t.orderItems[0] : undefined),
+    client: chaves(p?.client),
+    tracking: chaves(p?.tracking ?? t.tracking ?? p?.utm ?? t.utm),
+    tipos: Object.fromEntries(Object.entries(t).map(([k, v]) => [k, Array.isArray(v) ? "array" : typeof v])),
+  }));
 
   const c = p?.client ?? t.client ?? p?.session?.client ?? p?.customer ?? {};
 
