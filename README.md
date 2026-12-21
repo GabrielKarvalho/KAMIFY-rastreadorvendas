@@ -6,7 +6,7 @@ da Meta Ads, envia o Purchase pela API de Conversões e mostra tudo num painel c
 | Rota | O que é |
 |---|---|
 | `/painel` | Visão geral: faturamento, lucro, gasto, CPA, ROAS, margem, funil, gráfico, pagamentos, produtos, bumps |
-| `/painel/campanhas` | Tabela estilo Gerenciador: campanhas → conjuntos → anúncios, com vendas, lucro, ROAS, CPA, CTR, CPM… |
+| `/painel/campanhas` | Tabela estilo Gerenciador: campanhas → conjuntos → anúncios, com vendas, lucro, ROAS, CPA, CTR, CPM… Colunas editáveis (ordem, título, conjuntos salvos: "Padrão" e "Curso Kevones") |
 | `/painel/vendas` | Todas as transações, com filtros por status e busca |
 | `/painel/utm` | Parâmetros de URL para copiar e URL do webhook |
 | `POST /api/venda` | Webhook da Wiapy |

@@ -11,6 +11,9 @@ import { REGRA_HORA_PADRAO, REGRA_VALOR_PADRAO } from "@/lib/regras";
 import FiltrosCampanhas from "@/components/FiltrosCampanhas";
 import ProdutoCampanhas from "@/components/ProdutoCampanhas";
 import Anuncio from "@/components/Anuncio";
+import ColunasCampanhas from "@/components/ColunasCampanhas";
+import { CATALOGO, tituloDe, type Coluna } from "@/lib/colunas";
+import { carregarConjuntos } from "@/lib/colunas-db";
 import { brl, intervalo, inteiro, linkCom, num, pct, vezes, type SP } from "@/lib/filtros";
 
 export const dynamic = "force-dynamic";
@@ -31,36 +34,21 @@ type Linha = {
   vendas: number; bruto: number; fat: number; pix_gerados: number; pix_pagos: number; pedidos: number; perdas: number;
 };
 
-const COLUNAS: { k: string; t: string; dica?: string }[] = [
-  { k: "n_anuncios", t: "Anúncios", dica: "Anúncios veiculando / total (sem excluídos e arquivados)" },
-  { k: "orcamento", t: "Orçamento" },
-  { k: "vendas", t: "Vendas" },
-  { k: "cpa", t: "CPA" },
-  { k: "gasto", t: "Gastos" },
-  { k: "fat", t: "Faturamento", dica: "líquido de taxas" },
-  { k: "lucro", t: "Lucro" },
-  { k: "roas", t: "ROAS" },
-  { k: "margem", t: "Margem" },
-  { k: "roi", t: "ROI" },
-  { k: "pix_gerados", t: "PIX gerados" },
-  { k: "conv_pix", t: "Conv. PIX" },
-  { k: "cliques_link", t: "Cliques", dica: "Cliques no link (Meta)" },
-  { k: "lp_views", t: "Visitas", dica: "Visualizações da página de destino (Meta)" },
-  { k: "conexao", t: "Conexão", dica: "Visitas ÷ cliques: quantos dos que clicaram carregaram o site" },
-  { k: "cpv", t: "Custo/visita" },
-  { k: "checkouts", t: "IC", dica: "Checkouts iniciados (Meta)" },
-  { k: "cpi", t: "Custo/IC" },
-  { k: "cpc", t: "CPC" },
-  { k: "ctr", t: "CTR" },
-  { k: "cpm", t: "CPM" },
-  { k: "impressoes", t: "Impressões" },
-];
+/** Cartões do celular no conjunto Padrão sem edição (os outros conjuntos seguem a própria lista). */
+const CARTAO_PADRAO: Coluna[] = [
+  "gasto", "fat", "lucro", "vendas", "roas", "cpa", "cliques_link", "lp_views", "conexao", "checkouts", "cpi", "cpv", "cpc", "ctr", "cpm",
+].map((k) => ({ k }));
+/** Já aparecem no topo do cartão. */
+const NO_TOPO_DO_CARTAO = ["status", "veiculacao", "n_anuncios", "orcamento"];
 
 function metricas(l: Linha) {
   const imposto = Math.round(l.bruto * impostoPct());
   const lucro = l.fat - l.gasto - Math.round(l.gasto * impostoMetaPct()) - imposto;
   return {
     lucro,
+    grana: l.bruto - l.gasto,
+    roas_compras: l.gasto ? l.bruto / l.gasto : null,
+    ctr_todos: l.impressoes ? l.cliques / l.impressoes : null,
     cpa: l.vendas && l.gasto ? l.gasto / l.vendas : null,
     roas: l.gasto ? l.fat / l.gasto : null,
     margem: l.fat ? lucro / l.fat : null,
@@ -101,7 +89,7 @@ export default async function Campanhas({ searchParams }: { searchParams: Promis
   let condAds = "";
   if (sp.conta) { fo.push(sp.conta); condAds += ` AND ad.conta = $${fo.length}`; }
   if (sp.produto) { fo.push(sp.produto); condAds += ` AND cj.pai_id IN (SELECT campaign_id FROM campanha_produto_efetivo WHERE checkout_id = $${fo.length})`; }
-  const [ads, vendas, objs, nomesFiltro, ligacoes, regras, todosAds] = await Promise.all([
+  const [ads, vendas, objs, nomesFiltro, ligacoes, regras, todosAds, conj] = await Promise.all([
     sql.query(
       `SELECT a.${N.ads}_id AS id, max(a.${N.ads}_name) AS nome,
               sum(a.gasto) AS gasto, sum(a.impressoes) AS impressoes, sum(a.cliques) AS cliques,
@@ -133,6 +121,7 @@ export default async function Campanhas({ searchParams }: { searchParams: Promis
       `SELECT ad.id, ad.nome, ad.status, ad.status_config, ad.pai_id AS adset_id, cj.pai_id AS campaign_id
        FROM meta_objetos ad LEFT JOIN meta_objetos cj ON cj.id = ad.pai_id
        WHERE ad.nivel = 'anuncio' AND coalesce(ad.status, '') NOT IN ('DELETED', 'ARCHIVED')${condAds}`, fo),
+    carregarConjuntos(),
   ]);
   type AdObj = { id: string; nome: string; status: string | null; status_config: string | null; adset_id: string | null; campaign_id: string | null };
   const listaAds = todosAds as AdObj[];
@@ -270,7 +259,9 @@ export default async function Campanhas({ searchParams }: { searchParams: Promis
   if (nivel !== "anuncios") {
     tot.anuncios = linhas.reduce((s, l) => ({ total: s.total + (l.anuncios?.total || 0), ativos: s.ativos + (l.anuncios?.ativos || 0) }), { total: 0, ativos: 0 });
   }
-  const colunas = nivel === "anuncios" ? COLUNAS.filter((c) => c.k !== "n_anuncios") : COLUNAS;
+  const colunas = conj.ativo.colunas.filter((c) => nivel !== "anuncios" || c.k !== "n_anuncios");
+  const padraoOriginal = conj.ativo.id === "padrao" && !conj.editados.includes("padrao");
+  const colunasCartao = padraoOriginal ? CARTAO_PADRAO : colunas.filter((c) => !NO_TOPO_DO_CARTAO.includes(c.k));
   const an = nivel === "anuncios" ? { de: iv.deDia, ate: iv.ateDia } : null;
 
   const manter = { st: sp.st, res: sp.res, ordem: sp.ordem, dir: sp.dir };
@@ -325,29 +316,31 @@ export default async function Campanhas({ searchParams }: { searchParams: Promis
       )}
 
       <FiltrosCampanhas total={todas.length} mostrando={linhas.length} />
+      <ColunasCampanhas conjuntos={conj.conjuntos} ativo={conj.ativo.id} editados={conj.editados} />
 
       <section className="box sem-pad tabela-desktop">
         <div className="scroll">
-          <table className="tabela-camp">
+          <table className={`tabela-camp${padraoOriginal ? "" : " titulos-longos"}`}>
             <thead>
               <tr>
                 <th className="fixa">{N.um}</th>
-                <th>Status</th>
                 {colunas.map((c) => (
-                  <th key={c.k} title={c.dica}>
-                    <Link href={ordLink(c.k)} className={ord === c.k ? "ord on" : "ord"}>
-                      {c.t}{ord === c.k ? (desc ? " ↓" : " ↑") : ""}
-                    </Link>
+                  <th key={c.k} title={CATALOGO[c.k].dica} className={CATALOGO[c.k].semOrdem ? "l" : undefined}>
+                    {CATALOGO[c.k].semOrdem ? tituloDe(c) : (
+                      <Link href={ordLink(c.k)} className={ord === c.k ? "ord on" : "ord"}>
+                        {tituloDe(c)}{ord === c.k ? (desc ? " ↓" : " ↑") : ""}
+                      </Link>
+                    )}
                   </th>
                 ))}
               </tr>
             </thead>
             <tbody>
-              {linhas.length === 0 && <tr><td colSpan={colunas.length + 2} className="vazio">{todas.length ? "Nenhum item com esses filtros." : "Nenhum dado no período."}</td></tr>}
-              {linhas.map((l) => <LinhaTabela key={l.id || "sem"} l={l} link={drill(l)} an={an} comAds={nivel !== "anuncios"} />)}
+              {linhas.length === 0 && <tr><td colSpan={colunas.length + 1} className="vazio">{todas.length ? "Nenhum item com esses filtros." : "Nenhum dado no período."}</td></tr>}
+              {linhas.map((l) => <LinhaTabela key={l.id || "sem"} l={l} link={drill(l)} an={an} colunas={colunas} />)}
             </tbody>
             {linhas.length > 0 && (
-              <tfoot><LinhaTabela l={tot} link={null} total comAds={nivel !== "anuncios"} /></tfoot>
+              <tfoot><LinhaTabela l={tot} link={null} total colunas={colunas} /></tfoot>
             )}
           </table>
         </div>
@@ -355,7 +348,6 @@ export default async function Campanhas({ searchParams }: { searchParams: Promis
       <section className="cartoes-camp">
         {linhas.length === 0 && <p className="vazio">{todas.length ? "Nenhum item com esses filtros." : "Nenhum dado no período."}</p>}
         {linhas.map((l) => {
-          const m = metricas(l);
           const link = drill(l);
           return (
             <div key={l.id || "sem"} className="ccard">
@@ -371,21 +363,10 @@ export default async function Campanhas({ searchParams }: { searchParams: Promis
                 <div className="ccard-orc">Orçamento <span><EditaOrcamento id={l.id} valor={Number(l.orcamento)} tipo={l.tipoOrc} />{l.tipoOrc === "diario" && l.regra && <RegraOrcamento id={l.id} {...l.regra} atual={Number(l.orcamento)} />}</span></div>
               ) : null}
               <div className="ccard-grade">
-                <div><span>Gasto</span><b>{brl(l.gasto)}</b></div>
-                <div><span>Faturamento</span><b>{brl(l.fat)}</b></div>
-                <div><span>Lucro</span><b className={l.gasto || l.fat ? (m.lucro >= 0 ? "verde" : "vermelho") : ""}>{brl(m.lucro)}</b></div>
-                <div><span>Vendas</span><b>{inteiro(l.vendas)}</b></div>
-                <div><span>ROAS</span><b>{m.roas != null ? vezes(l.fat, l.gasto) : "—"}</b></div>
-                <div><span>CPA</span><b>{m.cpa != null ? brl(m.cpa) : "—"}</b></div>
-                <div><span>Cliques</span><b>{inteiro(l.cliques_link)}</b></div>
-                <div><span>Visitas</span><b>{inteiro(l.lp_views)}</b></div>
-                <div><span>Conexão</span><b className={corConexao(m.conexao)}>{m.conexao != null ? pct(l.lp_views, l.cliques_link, 0) : "—"}</b></div>
-                <div><span>IC</span><b>{inteiro(l.checkouts)}</b></div>
-                <div><span>Custo/IC</span><b>{m.cpi != null ? brl(m.cpi) : "—"}</b></div>
-                <div><span>Custo/visita</span><b>{m.cpv != null ? brl(m.cpv) : "—"}</b></div>
-                <div><span>CPC</span><b>{m.cpc != null ? brl(m.cpc) : "—"}</b></div>
-                <div><span>CTR</span><b>{m.ctr != null ? pct(l.cliques_link, l.impressoes, 2) : "—"}</b></div>
-                <div><span>CPM</span><b>{m.cpm != null ? brl(m.cpm) : "—"}</b></div>
+                {colunasCartao.map((c) => {
+                  const v = valorColuna(c.k, l);
+                  return <div key={c.k}><span>{padraoOriginal && c.k === "gasto" ? "Gasto" : tituloDe(c)}</span><b className={v.cor}>{v.txt}</b></div>;
+                })}
               </div>
             </div>
           );
@@ -402,11 +383,63 @@ export default async function Campanhas({ searchParams }: { searchParams: Promis
   );
 }
 
-function LinhaTabela({ l, link, total, an, comAds }: { l: Linha; link: string | null; total?: boolean; an?: { de: string; ate: string } | null; comAds?: boolean }) {
+/** Texto e cor de uma coluna numérica (tabela e cartões). */
+function valorColuna(k: string, l: Linha): { txt: string; cor?: string; forte?: boolean } {
   const m = metricas(l);
+  const sinal = (v: number | null) => (v == null ? "" : v >= 0 ? "verde" : "vermelho");
+  const corRoas = (v: number | null) => (v == null ? "" : v >= 2 ? "verde" : v >= 1 ? "amarelo" : "vermelho");
+  const dinheiro = (v: number | null) => (v != null ? brl(v) : "—");
+  switch (k) {
+    case "vendas": return { txt: inteiro(l.vendas), forte: true };
+    case "cpa": return { txt: dinheiro(m.cpa) };
+    case "gasto": return { txt: brl(l.gasto) };
+    case "fat": return { txt: brl(l.fat), forte: true };
+    case "bruto": return { txt: brl(l.bruto), forte: true };
+    case "lucro": return { txt: brl(m.lucro), cor: sinal(l.gasto || l.fat ? m.lucro : null) };
+    case "grana": return { txt: brl(m.grana), cor: sinal(l.gasto || l.bruto ? m.grana : null), forte: true };
+    case "roas": return { txt: vezes(l.fat, l.gasto), cor: corRoas(m.roas) };
+    case "roas_compras": return { txt: vezes(l.bruto, l.gasto), cor: corRoas(m.roas_compras) };
+    case "margem": return { txt: m.margem != null ? pct(m.lucro, l.fat) : "—" };
+    case "roi": return { txt: m.roi != null ? pct(m.lucro, l.gasto, 0) : "—", cor: sinal(m.roi) };
+    case "pix_gerados": return { txt: inteiro(l.pix_gerados) };
+    case "conv_pix": return { txt: pct(l.pix_pagos, l.pix_gerados) };
+    case "cliques_link": return { txt: inteiro(l.cliques_link) };
+    case "cliques": return { txt: inteiro(l.cliques) };
+    case "lp_views": return { txt: inteiro(l.lp_views) };
+    case "conexao": return { txt: pct(l.lp_views, l.cliques_link, 0), cor: corConexao(m.conexao) };
+    case "cpv": return { txt: dinheiro(m.cpv) };
+    case "checkouts": return { txt: inteiro(l.checkouts) };
+    case "cpi": return { txt: dinheiro(m.cpi) };
+    case "cpc": return { txt: dinheiro(m.cpc) };
+    case "ctr": return { txt: pct(l.cliques_link, l.impressoes, 2) };
+    case "ctr_todos": return { txt: pct(l.cliques, l.impressoes, 2) };
+    case "cpm": return { txt: dinheiro(m.cpm) };
+    case "impressoes": return { txt: inteiro(l.impressoes) };
+    default: return { txt: "—" };
+  }
+}
+
+function LinhaTabela({ l, link, total, an, colunas }: { l: Linha; link: string | null; total?: boolean; an?: { de: string; ate: string } | null; colunas: Coluna[] }) {
   const [stTxt, stCls] = l.status ? STATUS_META[l.status] || [l.status, "muted"] : ["—", ""];
-  const cor = (v: number | null) => (v == null ? "" : v >= 0 ? "verde" : "vermelho");
-  const roasCor = m.roas == null ? "" : m.roas >= 2 ? "verde" : m.roas >= 1 ? "amarelo" : "vermelho";
+  const celula = (k: string) => {
+    if (k === "status" || k === "veiculacao") return <td key={k} className="st">{total ? "" : <StatusCelula l={l} stTxt={stTxt} stCls={stCls} completo={k === "veiculacao"} />}</td>;
+    if (k === "n_anuncios") {
+      const n = l.anuncios && <><b>{l.anuncios.ativos}</b><small>/ {l.anuncios.total}</small></>;
+      return <td key={k} className="n-ads" title="veiculando / total">{n ? (link ? <Link href={link}>{n}</Link> : n) : "—"}</td>;
+    }
+    if (k === "orcamento") {
+      return (
+        <td key={k}>{!total && l.id && l.orcamento && l.tipoOrc ? (
+          <>
+            <EditaOrcamento id={l.id} valor={Number(l.orcamento)} tipo={l.tipoOrc} />
+            {l.tipoOrc === "diario" && l.regra && <RegraOrcamento id={l.id} {...l.regra} atual={Number(l.orcamento)} />}
+          </>
+        ) : "—"}</td>
+      );
+    }
+    const v = valorColuna(k, l);
+    return <td key={k} className={v.cor}>{v.forte ? <b>{v.txt}</b> : v.txt}</td>;
+  };
   return (
     <tr className={total ? "total" : ""}>
       <td className="fixa nome">
@@ -414,52 +447,19 @@ function LinhaTabela({ l, link, total, an, comAds }: { l: Linha; link: string | 
         {!total && an && l.id && <Anuncio id={l.id} nome={l.nome} {...an} modo="duplicar" />}
         {!total && l.id && <small>{l.id}</small>}
       </td>
-      <td className="st">
-        {total ? "" : <StatusCelula l={l} stTxt={stTxt} stCls={stCls} />}
-      </td>
-      {comAds && (
-        <td className="n-ads" title="veiculando / total">
-          {l.anuncios ? (link ? <Link href={link}><b>{l.anuncios.ativos}</b><small>/ {l.anuncios.total}</small></Link> : <><b>{l.anuncios.ativos}</b><small>/ {l.anuncios.total}</small></>) : "—"}
-        </td>
-      )}
-      <td>{total ? "—" : l.id && l.orcamento && l.tipoOrc ? (
-        <>
-          <EditaOrcamento id={l.id} valor={Number(l.orcamento)} tipo={l.tipoOrc} />
-          {l.tipoOrc === "diario" && l.regra && <RegraOrcamento id={l.id} {...l.regra} atual={Number(l.orcamento)} />}
-        </>
-      ) : "—"}</td>
-      <td><b>{inteiro(l.vendas)}</b></td>
-      <td>{m.cpa != null ? brl(m.cpa) : "—"}</td>
-      <td>{brl(l.gasto)}</td>
-      <td><b>{brl(l.fat)}</b></td>
-      <td className={cor(l.gasto || l.fat ? m.lucro : null)}>{brl(m.lucro)}</td>
-      <td className={roasCor}>{m.roas != null ? vezes(l.fat, l.gasto) : "—"}</td>
-      <td>{m.margem != null ? pct(m.lucro, l.fat) : "—"}</td>
-      <td className={cor(m.roi)}>{m.roi != null ? pct(m.lucro, l.gasto, 0) : "—"}</td>
-      <td>{inteiro(l.pix_gerados)}</td>
-      <td>{m.conv_pix != null ? pct(l.pix_pagos, l.pix_gerados) : "—"}</td>
-      <td>{inteiro(l.cliques_link)}</td>
-      <td>{inteiro(l.lp_views)}</td>
-      <td className={corConexao(m.conexao)}>{m.conexao != null ? pct(l.lp_views, l.cliques_link, 0) : "—"}</td>
-      <td>{m.cpv != null ? brl(m.cpv) : "—"}</td>
-      <td>{inteiro(l.checkouts)}</td>
-      <td>{m.cpi != null ? brl(m.cpi) : "—"}</td>
-      <td>{m.cpc != null ? brl(m.cpc) : "—"}</td>
-      <td>{m.ctr != null ? pct(l.cliques_link, l.impressoes, 2) : "—"}</td>
-      <td>{m.cpm != null ? brl(m.cpm) : "—"}</td>
-      <td>{inteiro(l.impressoes)}</td>
+      {colunas.map((c) => celula(c.k))}
     </tr>
   );
 }
 
-function StatusCelula({ l, stTxt, stCls }: { l: Linha; stTxt: string; stCls: string }) {
+function StatusCelula({ l, stTxt, stCls, completo }: { l: Linha; stTxt: string; stCls: string; completo?: boolean }) {
   if (!l.id || !l.status) return <>—</>;
   // excluído / arquivado na Meta: não dá mais para ligar, só mostra o status (os dados do período continuam)
   if (l.status === "DELETED" || l.status === "ARCHIVED") return <span className={`tag ${stCls}`}>{stTxt}</span>;
   const ligado = (l.statusConfig || l.status) === "ACTIVE";
-  const mostraTag = !(l.status === "ACTIVE" || (l.status === "PAUSED" && !ligado));
   // ligada na Meta, mas com todos os conjuntos/anúncios desligados: na prática não está rodando
   const semVeicular = l.status === "ACTIVE" && !!l.anuncios && l.anuncios.ativos === 0;
+  const mostraTag = completo ? !semVeicular : !(l.status === "ACTIVE" || (l.status === "PAUSED" && !ligado));
   return (
     <span className="st-wrap">
       <ChaveStatus id={l.id} ativo={ligado} nome={l.nome} />
