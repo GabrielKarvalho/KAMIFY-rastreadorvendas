@@ -40,7 +40,7 @@ da Meta Ads, envia o Purchase pela API de Conversões e mostra tudo num painel c
 - Teste pelo ícone de frasco ao lado do webhook: resposta 200 = funcionando. Todo aviso fica em `webhook_log` (gateway `wiven`).
 - As vendas entram na mesma tabela, com id `wiven_<id da transação>` e `gateway = 'wiven'`; painel, CAPI e recuperação de PIX valem igual.
 - **Taxa da Wiven** = `amount − commissionAmount` do aviso de pagamento. Se um dia ela não vier, defina `WIVEN_TAXA_PCT` (ex.: `4.99`) e `WIVEN_TAXA_FIXA` (ex.: `1.00`).
-- Se a Wiven mandar os valores em reais (ex.: 29.90 em vez de 2990), defina `WIVEN_VALORES_EM_REAIS=true`.
+- A Wiven manda os valores em reais (29.9 = R$ 29,90; 47 = R$ 47,00). Se ela passar a mandar centavos, defina `WIVEN_VALORES_EM_REAIS=false`.
 - Se houver integração de Pixel/CAPI ligada dentro da Wiven, desligue o Purchase lá para não duplicar.
 - Para adicionar outra gateway: crie `app/api/venda/<gateway>/route.ts` que converta o webhook e chame `registrarVenda` (`lib/vendas.ts`).
 

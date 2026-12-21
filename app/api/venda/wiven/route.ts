@@ -41,9 +41,13 @@ const primeiro = (...vals: unknown[]) => {
   return null;
 };
 
-const EM_REAIS = process.env.WIVEN_VALORES_EM_REAIS === "true";
+/** A Wiven manda os valores em REAIS: 29.9 = R$ 29,90 e 47 = R$ 47,00 (valor redondo vem sem casas decimais).
+ *  Se um dia ela passar a mandar centavos, defina WIVEN_VALORES_EM_REAIS=false. */
+const EM_REAIS = process.env.WIVEN_VALORES_EM_REAIS !== "false";
+/** Versão do cálculo, gravada em raw._kamify_v. Aumente para recalcular os valores das vendas já gravadas. */
+const VERSAO = 3;
 
-/** Valor em centavos. Inteiro = centavos (padrão das gateways BR); decimal ou "29,90" = reais. */
+/** Converte para centavos. */
 function centavos(v: unknown): number {
   if (v === null || v === undefined || v === "") return 0;
   if (typeof v === "number") {
@@ -194,24 +198,36 @@ function converterWiven(p: any): VendaEntrada | null {
     useragent: primeiro(tr.userAgent, tr.user_agent, tr.useragent, tr.ua),
     criadoEm,
     atualizadoEm: dataIso(t.payedAt ?? t.paidAt ?? t.updatedAt) ?? new Date().toISOString(),
-    raw: { ...p, _kamify_v: 2 },
+    raw: { ...p, _kamify_v: VERSAO },
   };
 }
 
 /**
- * Recalcula, uma vez, as vendas da Wiven gravadas pela versão anterior do adapter (sem a marca _kamify_v),
- * a partir do aviso bruto guardado: taxa, order bumps e UTMs. Roda em segundo plano após cada aviso.
+ * Recalcula, uma vez, os valores (total, taxa, order bumps) das vendas da Wiven gravadas por uma versão anterior
+ * deste arquivo, a partir do aviso bruto guardado. Só mexe em valores: não reenvia nada para a Meta nem agenda avisos.
+ * Roda em segundo plano após cada aviso.
  */
 async function corrigirAntigas() {
   const linhas = (await sql`
-    SELECT raw FROM vendas
+    SELECT id, raw FROM vendas
     WHERE gateway = 'wiven' AND raw IS NOT NULL
-      AND raw->>'_kamify_v' IS NULL
-      AND recebido_em > now() - interval '30 days'
-    ORDER BY recebido_em DESC LIMIT 20`) as any[];
-  for (const { raw } of linhas) {
+      AND coalesce((raw->>'_kamify_v')::int, 0) < ${VERSAO}
+    ORDER BY recebido_em DESC LIMIT 100`) as any[];
+  for (const { id, raw } of linhas) {
     const v = converterWiven(raw);
-    if (v) await registrarVenda(v).catch((e) => console.error("[wiven] corrigir", e?.message));
+    // aviso sem valor (ou que não dá para ler): mantém o que está gravado e só marca como conferido
+    const valor = v?.valor || 0;
+    await sql`
+      UPDATE vendas SET
+        taxa          = CASE WHEN ${valor}::int = 0 THEN taxa
+                             WHEN ${v?.taxa || 0}::int > 0 THEN ${v?.taxa || 0}::int
+                             WHEN valor <> ${valor}::int THEN 0 ELSE taxa END,
+        valor         = CASE WHEN ${valor}::int > 0 THEN ${valor}::int ELSE valor END,
+        valor_produto = CASE WHEN ${valor}::int > 0 THEN ${v?.valorProduto || 0}::int ELSE valor_produto END,
+        orderbumps    = CASE WHEN ${v?.orderbumps.length || 0}::int > 0 THEN ${JSON.stringify(v?.orderbumps || [])}::jsonb ELSE orderbumps END,
+        raw           = jsonb_set(raw, '{_kamify_v}', to_jsonb(${VERSAO}::int))
+      WHERE id = ${id} AND coalesce((raw->>'_kamify_v')::int, 0) < ${VERSAO}`
+      .catch((e) => console.error("[wiven] corrigir", id, e?.message));
   }
 }
 
