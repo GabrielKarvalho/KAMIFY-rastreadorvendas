@@ -4,7 +4,7 @@ import { estaLogado } from "@/lib/auth";
 import SubAbasVendas from "@/components/SubAbasVendas";
 import { AcoesRecuperacao, AtivarNotificacoes, AutoAtualizar, ControleNotificacoes, EditarModelo, EscolherTempo, Restaurar } from "@/components/Recuperacao";
 import {
-  HORAS_PIX_VALIDO, MINUTOS_MAX, MINUTOS_MIN, MODELOS_PADRAO, OPCOES_MINUTOS, SQL_CONTATADOS, SQL_PENDENTES,
+  HORAS_PIX_VALIDO, MINUTOS_MAX, MINUTOS_MIN, MODELOS_PADRAO, OPCOES_MINUTOS, SQL_CONTATADOS, SQL_FORA_DA_LISTA, SQL_PENDENTES,
   lerMinutos, lerModelos, lerNotif, montarMensagem, notificacoesSilenciadas, telefoneWa, tempoTxt,
 } from "@/lib/recuperacao";
 import { brl, linkCom, num, TZ, type SP } from "@/lib/filtros";
@@ -28,13 +28,14 @@ export default async function Recuperacao({ searchParams }: { searchParams: Prom
   const sp = await searchParams;
   const qs = linkCom("", sp);
 
-  const [pendentes, contatados, modelos, espera, notif, silenciadoAgora] = await Promise.all([
+  const [pendentes, contatados, modelos, espera, notif, silenciadoAgora, fora] = await Promise.all([
     sql.query(`${SQL_PENDENTES} ORDER BY v.criado_em DESC`) as Promise<any[]>,
     sql.query(SQL_CONTATADOS) as Promise<any[]>,
     lerModelos(),
     lerMinutos(),
     lerNotif(),
     notificacoesSilenciadas(),
+    sql.query(SQL_FORA_DA_LISTA) as Promise<any[]>,
   ]);
   const esperaTxt = tempoTxt(espera);
 
@@ -170,6 +171,29 @@ export default async function Recuperacao({ searchParams }: { searchParams: Prom
         <details className="rec-secao rec-dobra">
           <summary>Mais antigos que 48h sem contato <span className="cont">{antigos.length}</span></summary>
           <div className="rec-lista">{antigos.map((p) => cartao(p))}</div>
+        </details>
+      )}
+
+      {fora.length > 0 && (
+        <details className="rec-secao rec-dobra">
+          <summary>Saíram da lista sozinhos <span className="cont">{fora.length}</span></summary>
+          <p className="nota rec-nota-desc">PIX que o painel não cobra porque a pessoa (mesmo e-mail ou telefone) <b>já comprou</b> ou <b>gerou um PIX mais novo</b>, que aparece no lugar deste.</p>
+          <div className="box sem-pad">
+            <div className="scroll">
+              <table className="rec-tabela"><tbody>
+                {fora.map((p) => (
+                  <tr key={p.id}>
+                    <td className="nome l">{p.cliente_nome || "Sem nome"}<small>{p.cliente_telefone}</small>
+                      {p.ja_pagou_em
+                        ? <span className="tag ok rec-motivo">✓ Já comprou em {hora(p.ja_pagou_em)}{p.ja_pagou_valor ? ` (${brl(p.ja_pagou_valor)})` : ""}</span>
+                        : p.pix_novo_em ? <span className="tag muted rec-motivo">Gerou outro PIX em {hora(p.pix_novo_em)}</span> : null}
+                    </td>
+                    <td>{brl(p.valor)}<small className="muted">gerado {hora(p.criado_em)}</small></td>
+                  </tr>
+                ))}
+              </tbody></table>
+            </div>
+          </div>
         </details>
       )}
 

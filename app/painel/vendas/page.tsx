@@ -4,7 +4,7 @@ import { sql } from "@/lib/db";
 import { estaLogado } from "@/lib/auth";
 import Topbar from "@/components/Topbar";
 import SubAbasVendas from "@/components/SubAbasVendas";
-import { contarProntos } from "@/lib/recuperacao";
+import { contarProntos, MESMA_PESSOA } from "@/lib/recuperacao";
 import { contexto, filtroVendas } from "@/lib/consultas";
 import { brl, intervalo, inteiro, linkCom, num, TZ, type SP } from "@/lib/filtros";
 
@@ -44,8 +44,10 @@ export default async function Vendas({ searchParams }: { searchParams: Promise<S
   const [linhas, contagem, total, prontos] = await Promise.all([
     sql.query(
       `SELECT v.id, v.status, v.metodo, v.valor, v.taxa, v.checkout_titulo, v.orderbumps, v.cliente_nome, v.cliente_email,
-              v.cliente_telefone, v.utm_source, v.utm_campaign, v.utm_medium, v.utm_content, v.criado_em, v.pago_em,
-              v.capi_enviado_em, v.capi_resposta
+              v.cliente_telefone, v.utm_source, v.utm_campaign, v.utm_medium, v.utm_content, v.utm_herdada_de, v.criado_em, v.pago_em,
+              v.capi_enviado_em, v.capi_resposta,
+              CASE WHEN v.status <> 'paid' THEN (SELECT max(p.pago_em) FROM vendas p WHERE p.status = 'paid' AND p.id <> v.id AND ${MESMA_PESSOA("p", "v")}) END AS ja_pagou_em,
+              (SELECT count(*) FROM vendas p WHERE p.status = 'paid' AND p.id <> v.id AND p.criado_em < v.criado_em AND ${MESMA_PESSOA("p", "v")}) AS compras_antes
        FROM vendas v WHERE ${fBase.where} ORDER BY v.criado_em DESC
        LIMIT ${POR_PAGINA} OFFSET ${(pagina - 1) * POR_PAGINA}`, fBase.params),
     sql.query(contagemSql, contagemParams),
@@ -103,10 +105,23 @@ export default async function Vendas({ searchParams }: { searchParams: Promise<S
                     <td>{METODO[v.metodo] || v.metodo || "—"}</td>
                     <td><b>{brl(v.valor)}</b></td>
                     <td>{brl(num(v.valor) - num(v.taxa))}</td>
-                    <td><span className={`tag ${cls}`}>{rot}</span></td>
+                    <td>
+                      <span className={`tag ${cls}`}>{rot}</span>
+                      {v.ja_pagou_em && (
+                        <small className="ja-comprou" title="Mesmo e-mail ou telefone de uma compra aprovada. Por isso este PIX não entra na recuperação.">
+                          ✓ Já comprou em {new Date(v.ja_pagou_em).toLocaleDateString("pt-BR", { timeZone: TZ, day: "2-digit", month: "2-digit" })}
+                        </small>
+                      )}
+                      {v.status === "paid" && num(v.compras_antes) > 0 && (
+                        <small className="ja-comprou" title="Já tinha outra compra aprovada com o mesmo e-mail ou telefone">🔁 Cliente recorrente</small>
+                      )}
+                    </td>
                     <td className="nome utm">
                       {v.utm_campaign ? nomeUtm(v.utm_campaign) : <span className="muted">{v.utm_source || "sem UTM"}</span>}
                       {(v.utm_medium || v.utm_content) && <small>{[nomeUtm(v.utm_medium), nomeUtm(v.utm_content)].filter(Boolean).join(" › ")}</small>}
+                      {v.utm_herdada_de && (String(v.utm_herdada_de).startsWith("meta:")
+                        ? <small className="azul" title="Comprou sem UTM (ex.: pelo WhatsApp). O anúncio foi identificado cruzando com as compras que a Meta atribuiu a cada anúncio no dia.">🔗 anúncio identificado pela Meta</small>
+                        : <small className="azul" title="Comprou por um link sem UTM (ex.: WhatsApp). O anúncio veio da visita anterior da mesma pessoa (e-mail, telefone ou CPF).">🔗 ligada pela visita anterior</small>)}
                     </td>
                     {capiAtivo && (
                       <td title={v.capi_resposta || ""}>

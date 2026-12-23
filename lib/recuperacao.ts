@@ -78,7 +78,7 @@ export async function lerModelos(): Promise<Record<ChaveModelo, string>> {
 }
 
 /** Mesmo cliente (e-mail ou telefone) — usado para não cobrar quem já pagou ou gerou PIX mais novo. */
-const MESMA_PESSOA = (a: string, b: string) => `(
+export const MESMA_PESSOA = (a: string, b: string) => `(
   (${b}.cliente_email IS NOT NULL AND lower(${a}.cliente_email) = lower(${b}.cliente_email))
   OR (${b}.cliente_telefone IS NOT NULL AND length(regexp_replace(${b}.cliente_telefone, '\\D', '', 'g')) >= 8
       AND right(regexp_replace(${a}.cliente_telefone, '\\D', '', 'g'), 8) = right(regexp_replace(${b}.cliente_telefone, '\\D', '', 'g'), 8))
@@ -96,6 +96,20 @@ export const SQL_PENDENTES = `
     AND (v.criado_em > now() - interval '${DIAS_LISTA} days' OR v.rec_voltou_em > now() - interval '${DIAS_LISTA} days')
     AND NOT EXISTS (SELECT 1 FROM vendas p WHERE p.status = 'paid' AND p.criado_em > now() - interval '30 days' AND ${MESMA_PESSOA("p", "v")})
     AND (v.rec_voltou_em > now() - interval '${DIAS_LISTA} days' OR NOT EXISTS (SELECT 1 FROM vendas n WHERE n.id <> v.id AND n.metodo = 'pix' AND n.criado_em > v.criado_em AND ${MESMA_PESSOA("n", "v")}))`;
+
+/** PIX pendentes que saíram da lista sozinhos, e por quê: a pessoa já comprou, ou gerou um PIX mais novo. */
+export const SQL_FORA_DA_LISTA = `
+  SELECT v.id, v.valor, v.cliente_nome, v.cliente_telefone, v.cliente_email, v.criado_em, pg.pago_em AS ja_pagou_em, pg.valor AS ja_pagou_valor,
+         (SELECT max(n.criado_em) FROM vendas n WHERE n.id <> v.id AND n.metodo = 'pix' AND n.criado_em > v.criado_em AND ${MESMA_PESSOA("n", "v")}) AS pix_novo_em
+  FROM vendas v
+  LEFT JOIN LATERAL (
+    SELECT p.pago_em, p.valor FROM vendas p
+    WHERE p.status = 'paid' AND p.id <> v.id AND p.criado_em > now() - interval '30 days' AND ${MESMA_PESSOA("p", "v")}
+    ORDER BY p.pago_em DESC NULLS LAST LIMIT 1
+  ) pg ON true
+  WHERE v.metodo = 'pix' AND v.status = 'unpaid' AND v.criado_em > now() - interval '${DIAS_LISTA} days'
+    AND v.id NOT IN (SELECT x.id FROM (${SQL_PENDENTES}) x)
+  ORDER BY v.criado_em DESC`;
 
 /** Contatados nos últimos dias e se pagaram depois do contato. */
 export const SQL_CONTATADOS = `

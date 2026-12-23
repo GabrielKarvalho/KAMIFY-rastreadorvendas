@@ -30,7 +30,7 @@ type ContAds = { total: number; ativos: number };
 type Regra = { ativo: boolean; valor: number; hora: string; ultimo: { dia: string; ok: boolean; msg: string } | null };
 type Linha = {
   id: string | null; nome: string; status?: string; statusConfig?: string | null; orcamento?: number | null; tipoOrc?: string | null; pai?: string | null; regra?: Regra; anuncios?: ContAds; n_anuncios?: number;
-  gasto: number; impressoes: number; cliques: number; cliques_link: number; lp_views: number; checkouts: number;
+  gasto: number; impressoes: number; cliques: number; cliques_link: number; lp_views: number; checkouts: number; compras_meta: number; valor_meta: number;
   vendas: number; bruto: number; fat: number; pix_gerados: number; pix_pagos: number; pedidos: number; perdas: number;
 };
 
@@ -49,6 +49,7 @@ function metricas(l: Linha) {
     grana: l.bruto - l.gasto,
     roas_compras: l.gasto ? l.bruto / l.gasto : null,
     ctr_todos: l.impressoes ? l.cliques / l.impressoes : null,
+    roas_meta: l.gasto ? l.valor_meta / l.gasto : null,
     cpa: l.vendas && l.gasto ? l.gasto / l.vendas : null,
     roas: l.gasto ? l.fat / l.gasto : null,
     margem: l.fat ? lucro / l.fat : null,
@@ -93,7 +94,8 @@ export default async function Campanhas({ searchParams }: { searchParams: Promis
     sql.query(
       `SELECT a.${N.ads}_id AS id, max(a.${N.ads}_name) AS nome,
               sum(a.gasto) AS gasto, sum(a.impressoes) AS impressoes, sum(a.cliques) AS cliques,
-              sum(a.cliques_link) AS cliques_link, sum(a.lp_views) AS lp_views, sum(a.checkouts) AS checkouts
+              sum(a.cliques_link) AS cliques_link, sum(a.lp_views) AS lp_views, sum(a.checkouts) AS checkouts,
+              sum(a.compras_meta) AS compras_meta, sum(a.valor_meta) AS valor_meta
        FROM ads_diario a WHERE ${fa.where} GROUP BY 1`, fa.params),
     sql.query(
       `SELECT substring(v.${N.utm} from '\\|([0-9]+)$') AS id,
@@ -154,12 +156,12 @@ export default async function Campanhas({ searchParams }: { searchParams: Promis
 
   const mapa = new Map<string, Linha>();
   const vazio = (id: string | null, nome: string): Linha => ({
-    id, nome, gasto: 0, impressoes: 0, cliques: 0, cliques_link: 0, lp_views: 0, checkouts: 0,
+    id, nome, gasto: 0, impressoes: 0, cliques: 0, cliques_link: 0, lp_views: 0, checkouts: 0, compras_meta: 0, valor_meta: 0,
     vendas: 0, bruto: 0, fat: 0, pix_gerados: 0, pix_pagos: 0, pedidos: 0, perdas: 0,
   });
   for (const r of ads as any[]) {
     const l = vazio(r.id, r.nome || r.id);
-    for (const k of ["gasto", "impressoes", "cliques", "cliques_link", "lp_views", "checkouts"] as const) l[k] = num(r[k]);
+    for (const k of ["gasto", "impressoes", "cliques", "cliques_link", "lp_views", "checkouts", "compras_meta", "valor_meta"] as const) l[k] = num(r[k]);
     mapa.set(r.id, l);
   }
   for (const r of vendas as any[]) {
@@ -253,7 +255,7 @@ export default async function Campanhas({ searchParams }: { searchParams: Promis
   });
 
   const tot = linhas.reduce((acc, l) => {
-    for (const k of ["gasto", "impressoes", "cliques", "cliques_link", "lp_views", "checkouts", "vendas", "bruto", "fat", "pix_gerados", "pix_pagos", "pedidos", "perdas"] as const) acc[k] += l[k];
+    for (const k of ["gasto", "impressoes", "cliques", "cliques_link", "lp_views", "checkouts", "compras_meta", "valor_meta", "vendas", "bruto", "fat", "pix_gerados", "pix_pagos", "pedidos", "perdas"] as const) acc[k] += l[k];
     return acc;
   }, vazio(null, "Total"));
   if (nivel !== "anuncios") {
@@ -415,6 +417,9 @@ function valorColuna(k: string, l: Linha): { txt: string; cor?: string; forte?: 
     case "ctr_todos": return { txt: pct(l.cliques, l.impressoes, 2) };
     case "cpm": return { txt: dinheiro(m.cpm) };
     case "impressoes": return { txt: inteiro(l.impressoes) };
+    case "compras_meta": return { txt: inteiro(l.compras_meta), forte: true };
+    case "valor_meta": return { txt: brl(l.valor_meta) };
+    case "roas_meta": return { txt: vezes(l.valor_meta, l.gasto), cor: corRoas(m.roas_meta) };
     default: return { txt: "—" };
   }
 }

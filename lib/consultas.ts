@@ -1,5 +1,6 @@
 import { sql, garantirSchema } from "@/lib/db";
 import { adsConfigurado, contasConfiguradas, sincronizarMeta } from "@/lib/meta-ads";
+import { reconciliarComMeta } from "@/lib/origem-meta";
 import type { Intervalo, SP } from "@/lib/filtros";
 
 /** WHERE das vendas: período + produto (+ filtros extras já com $n). */
@@ -92,6 +93,7 @@ export const impostoMetaPct = () => {
 export async function contexto(iv: Intervalo, sp: SP) {
   await garantirSchema();
   const erroMeta = await sincronizarMeta(iv.deDia, iv.ateDia, sp.sync === "1").catch((e) => String(e?.message || e));
+  await reconciliarComMeta().catch((e) => console.error("[origem-meta]", e?.message));
   const [produtos, contas, ultimaMeta] = await Promise.all([
     sql`SELECT checkout_id AS id, max(checkout_titulo) AS titulo FROM vendas
         WHERE checkout_id IS NOT NULL GROUP BY 1 ORDER BY 2`,

@@ -88,6 +88,9 @@ export function garantirSchema() {
           atualizado_em TIMESTAMPTZ NOT NULL DEFAULT now(),
           PRIMARY KEY (data, ad_id)
         )`;
+      // compras e valor que a própria Meta atribuiu ao anúncio, no dia da compra (action_report_time=conversion)
+      await sql`ALTER TABLE ads_diario ADD COLUMN IF NOT EXISTS compras_meta INTEGER NOT NULL DEFAULT 0`;
+      await sql`ALTER TABLE ads_diario ADD COLUMN IF NOT EXISTS valor_meta INTEGER NOT NULL DEFAULT 0`;
       await sql`
         CREATE TABLE IF NOT EXISTS meta_objetos (
           id            TEXT PRIMARY KEY,
@@ -160,6 +163,22 @@ export function garantirSchema() {
       await sql`ALTER TABLE vendas ADD COLUMN IF NOT EXISTS rec_descartado_em TIMESTAMPTZ`;
       await sql`ALTER TABLE vendas ADD COLUMN IF NOT EXISTS rec_notificado_em TIMESTAMPTZ`;
       await sql`ALTER TABLE vendas ADD COLUMN IF NOT EXISTS rec_voltou_em TIMESTAMPTZ`; // trazido de volta à mão
+      // ---- Origem de vendas que passaram pelo WhatsApp (lib/origem.ts) ----
+      await sql`ALTER TABLE vendas ADD COLUMN IF NOT EXISTS utm_herdada_de TEXT`; // de onde vieram as UTMs herdadas
+      await sql`
+        CREATE TABLE IF NOT EXISTS visitas (
+          id           BIGSERIAL PRIMARY KEY,
+          gateway      TEXT NOT NULL,
+          sessao       TEXT NOT NULL,
+          evento       TEXT,
+          recebido_em  TIMESTAMPTZ NOT NULL DEFAULT now(),
+          email TEXT, tel8 TEXT, doc TEXT,
+          utm_source TEXT, utm_medium TEXT, utm_campaign TEXT, utm_content TEXT, utm_term TEXT,
+          fbc TEXT, fbp TEXT, ip TEXT, useragent TEXT,
+          UNIQUE (gateway, sessao)
+        )`;
+      await sql`CREATE INDEX IF NOT EXISTS visitas_email_idx ON visitas (email)`;
+      await sql`CREATE INDEX IF NOT EXISTS visitas_tel8_idx ON visitas (tel8)`;
       await sql`
         CREATE TABLE IF NOT EXISTS push_inscricoes (
           endpoint   TEXT PRIMARY KEY,

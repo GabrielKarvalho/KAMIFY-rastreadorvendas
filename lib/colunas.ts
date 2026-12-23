@@ -33,6 +33,9 @@ export const CATALOGO: Record<string, DefColuna> = {
   ctr_todos: { t: "CTR (todos)", dica: "Todos os cliques ÷ impressões" },
   cpm: { t: "CPM" },
   impressoes: { t: "Impressões" },
+  compras_meta: { t: "Compras (Meta)", dica: "Compras que a própria Meta atribuiu, no dia da compra (inclui quem passou pelo WhatsApp)" },
+  valor_meta: { t: "Valor de conversão (Meta)", dica: "Valor das compras atribuídas pela Meta" },
+  roas_meta: { t: "ROAS (Meta)", dica: "Valor de conversão (Meta) ÷ gasto" },
 };
 
 /** Uma coluna escolhida; `t` só existe quando o título foi trocado. */

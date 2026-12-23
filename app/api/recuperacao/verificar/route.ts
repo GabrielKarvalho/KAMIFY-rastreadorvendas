@@ -4,6 +4,7 @@ import { iguais } from "@/lib/auth";
 import { notificarTodos } from "@/lib/push";
 import { send } from "@vercel/queue";
 import { TOPICO_AVISO, agendarAviso } from "@/lib/avisos";
+import { reconciliarAgendado } from "@/lib/origem-meta";
 import { SQL_PENDENTES, contarProntos, lerMinutos, notificacoesSilenciadas, primeiroNome, reais, tempoTxt } from "@/lib/recuperacao";
 
 export const runtime = "nodejs";
@@ -74,5 +75,8 @@ export async function GET(req: NextRequest) {
           body: `${novos.map((n) => primeiroNome(n.cliente_nome)).join(", ")} geraram PIX há ${ha} e não pagaram.`,
         };
   const r = await notificarTodos({ ...msg, url: "/painel/vendas/recuperacao", tag: "recuperacao", badge: total || novos.length });
+  // vendas sem anúncio (ex.: passaram pelo WhatsApp): cruza com as compras que a Meta atribuiu a cada anúncio
+  const origem = await reconciliarAgendado().catch((e) => ({ erro: String(e?.message || e) }));
+  console.log("[origem-meta]", JSON.stringify(origem));
   return NextResponse.json({ ok: true, novos: novos.length, ...r });
 }

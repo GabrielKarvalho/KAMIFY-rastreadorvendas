@@ -63,6 +63,13 @@ const acao = (acoes: any[] | undefined, tipos: string[]) => {
   for (const a of acoes) if (tipos.includes(a.action_type)) melhor = Math.max(melhor, Number(a.value) || 0);
   return Math.round(melhor);
 };
+/** Valor (em reais) da ação: maior entre os tipos equivalentes, para não somar o mesmo evento duas vezes. */
+const acaoValor = (valores: any[] | undefined, tipos: string[]) => {
+  if (!Array.isArray(valores)) return 0;
+  let melhor = 0;
+  for (const a of valores) if (tipos.includes(a.action_type)) melhor = Math.max(melhor, Number(a.value) || 0);
+  return melhor;
+};
 const cent = (v: unknown) => Math.round((Number(v) || 0) * 100);
 
 async function sincronizarConta(conta: string, deDia: string, ateDia: string) {
@@ -76,6 +83,17 @@ async function sincronizarConta(conta: string, deDia: string, ateDia: string) {
       "spend", "impressions", "clicks", "inline_link_clicks", "actions",
     ].join(","),
   });
+
+  // 2. Compras que a Meta atribuiu a cada anúncio, no dia em que a compra aconteceu (como no Gerenciador,
+  //    com "momento da conversão"): vale também para quem passou pelo WhatsApp antes de comprar.
+  const compras = await graph(`${conta}/insights`, {
+    level: "ad",
+    time_increment: "1",
+    action_report_time: "conversion",
+    time_range: JSON.stringify({ since: deDia, until: ateDia }),
+    fields: ["date_start", "campaign_id", "campaign_name", "adset_id", "adset_name", "ad_id", "ad_name", "actions", "action_values"].join(","),
+  });
+  const TIPOS_COMPRA = ["purchase", "omni_purchase", "offsite_conversion.fb_pixel_purchase"];
 
   await sql`DELETE FROM ads_diario WHERE conta = ${conta} AND data BETWEEN ${deDia} AND ${ateDia}`;
   for (let i = 0; i < linhas.length; i += 150) {
@@ -104,6 +122,26 @@ async function sincronizarConta(conta: string, deDia: string, ateDia: string) {
     );
   }
 
+  for (let i = 0; i < compras.length; i += 150) {
+    const lote = compras.slice(i, i + 150)
+      .map((l) => ({ l, n: acao(l.actions, TIPOS_COMPRA), v: Math.round(acaoValor(l.action_values, TIPOS_COMPRA) * 100) }))
+      .filter((x) => x.n > 0 || x.v > 0);
+    if (!lote.length) continue;
+    const vals: unknown[] = [];
+    const tuplas = lote.map(({ l, n, v }) => {
+      const b = vals.length;
+      vals.push(l.date_start, l.ad_id, conta, l.campaign_id, l.campaign_name, l.adset_id, l.adset_name, l.ad_name, n, v);
+      return `(${Array.from({ length: 10 }, (_, k) => `$${b + k + 1}`).join(",")})`;
+    });
+    await sql.query(
+      `INSERT INTO ads_diario (data, ad_id, conta, campaign_id, campaign_name, adset_id, adset_name, ad_name, compras_meta, valor_meta)
+       VALUES ${tuplas.join(",")}
+       ON CONFLICT (data, ad_id) DO UPDATE SET compras_meta = EXCLUDED.compras_meta, valor_meta = EXCLUDED.valor_meta,
+         campaign_name = coalesce(ads_diario.campaign_name, EXCLUDED.campaign_name), adset_name = coalesce(ads_diario.adset_name, EXCLUDED.adset_name),
+         ad_name = coalesce(ads_diario.ad_name, EXCLUDED.ad_name), atualizado_em = now()`,
+      vals,
+    );
+  }
 }
 
 /** Status, orçamento e saldo: lido no máximo a cada 3 min (ou na hora pelo botão Atualizar). */

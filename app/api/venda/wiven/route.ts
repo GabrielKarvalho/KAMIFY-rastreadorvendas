@@ -2,6 +2,7 @@ import { NextRequest, NextResponse, after } from "next/server";
 import { sql, garantirSchema } from "@/lib/db";
 import { iguais } from "@/lib/auth";
 import { registrarVenda, txt, type VendaEntrada } from "@/lib/vendas";
+import { recuperarOrigensAntigas, registrarVisita } from "@/lib/origem";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -257,7 +258,12 @@ export async function POST(req: NextRequest) {
   const evento = String(p?.event ?? p?.type ?? "").toUpperCase();
   const semToken = { ...p, token: undefined }; // não guarda o token no banco
 
-  // SESSION_CLIENT_UPDATED chega várias vezes por checkout e não é venda: responde sem gravar.
+  // Toda visita ao checkout (com UTMs e/ou dados da pessoa) fica guardada para ligar depois
+  // uma venda que voltou pelo WhatsApp ao anúncio de origem (lib/origem.ts).
+  await registrarVisita("wiven", evento || null, semToken).catch((e) => console.error("[wiven] visita", e?.message));
+  after(() => recuperarOrigensAntigas().catch((e) => console.error("[origem] antigas", e?.message)));
+
+  // SESSION_CLIENT_UPDATED chega várias vezes por checkout e não é venda: não vai para o log.
   if (evento === "SESSION_CLIENT_UPDATED") return NextResponse.json({ ok: true, ignorado: evento });
 
   const t = p?.transaction ?? {};
@@ -274,6 +280,9 @@ export async function POST(req: NextRequest) {
     valores: { amount: t.amount, originalAmount: t.originalAmount, chargeAmount: t.chargeAmount, commissionAmount: t.commissionAmount },
     itens: Array.isArray(p?.orderItems) ? p.orderItems.length : null,
     item: it0 && typeof it0 === "object" ? Object.keys(it0) : [],
+    raiz: Object.keys(p || {}),
+    cliente: p?.client && typeof p.client === "object" ? Object.keys(p.client) : typeof p?.client,
+    urlComUtm: /[?&]utm_/.test(String(p?.checkoutUrl ?? "")),
     trackProps: Array.isArray(p?.trackProps)
       ? p.trackProps.map((i: any) => i?.key ?? i?.name)
       : p?.trackProps && typeof p.trackProps === "object" ? Object.keys(p.trackProps) : typeof p?.trackProps,

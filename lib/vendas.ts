@@ -2,6 +2,7 @@ import { after } from "next/server";
 import { agendarAviso } from "@/lib/avisos";
 import { sql } from "@/lib/db";
 import { enviarPurchase, type VendaCapi } from "@/lib/meta";
+import { herdarOrigem } from "@/lib/origem";
 
 /**
  * Formato único de venda, independente da gateway.
@@ -37,6 +38,8 @@ export type VendaEntrada = {
   criadoEm: string;
   atualizadoEm: string;
   raw: unknown;
+  /** preenchido por herdarOrigem: de qual visita/venda vieram as UTMs */
+  utmHerdadaDe?: string | null;
 };
 
 const STATUS_FINAIS = ["paid", "refunded", "chargedback"];
@@ -45,7 +48,9 @@ export const txt = (v: unknown) => (v === null || v === undefined || v === "" ? 
 export const int = (v: unknown) => (Number.isFinite(Number(v)) ? Math.round(Number(v)) : 0);
 
 /** Grava/atualiza a venda, envia o Purchase pela CAPI (uma vez) e agenda o aviso de PIX pendente. */
-export async function registrarVenda(v: VendaEntrada) {
+export async function registrarVenda(entrada: VendaEntrada) {
+  // veio sem anúncio (ex.: link mandado no WhatsApp)? herda a origem da visita anterior da mesma pessoa
+  const v = await herdarOrigem(entrada);
   const pagoEm = v.status === "paid" ? v.atualizadoEm : null;
 
   const [venda] = (await sql`
@@ -53,7 +58,7 @@ export async function registrarVenda(v: VendaEntrada) {
       id, gateway, status, metodo, tipo, valor, taxa, valor_produto, checkout_id, checkout_titulo, orderbumps,
       cliente_nome, cliente_email, cliente_telefone, cliente_documento,
       utm_source, utm_medium, utm_campaign, utm_content, utm_term, fbc, fbp, ip, useragent,
-      criado_em, atualizado_em, pago_em, raw
+      criado_em, atualizado_em, pago_em, raw, utm_herdada_de
     ) VALUES (
       ${v.id}, ${v.gateway}, ${v.status}, ${v.metodo}, ${v.tipo},
       ${v.valor}, ${v.taxa}, ${v.valorProduto},
@@ -61,7 +66,7 @@ export async function registrarVenda(v: VendaEntrada) {
       ${v.clienteNome}, ${v.clienteEmail}, ${v.clienteTelefone}, ${v.clienteDocumento},
       ${v.utmSource}, ${v.utmMedium}, ${v.utmCampaign}, ${v.utmContent}, ${v.utmTerm},
       ${v.fbc}, ${v.fbp}, ${v.ip}, ${v.useragent},
-      ${v.criadoEm}, ${v.atualizadoEm}, ${pagoEm}, ${JSON.stringify(v.raw)}::jsonb
+      ${v.criadoEm}, ${v.atualizadoEm}, ${pagoEm}, ${JSON.stringify(v.raw)}::jsonb, ${v.utmHerdadaDe ?? null}
     )
     ON CONFLICT (id) DO UPDATE SET
       -- não deixa um "unpaid"/"declined" atrasado sobrescrever um status final
@@ -79,6 +84,7 @@ export async function registrarVenda(v: VendaEntrada) {
       cliente_email     = COALESCE(EXCLUDED.cliente_email, vendas.cliente_email),
       cliente_telefone  = COALESCE(EXCLUDED.cliente_telefone, vendas.cliente_telefone),
       cliente_documento = COALESCE(EXCLUDED.cliente_documento, vendas.cliente_documento),
+      utm_herdada_de = CASE WHEN vendas.utm_campaign IS NULL AND vendas.utm_content IS NULL THEN EXCLUDED.utm_herdada_de ELSE vendas.utm_herdada_de END,
       utm_source    = COALESCE(vendas.utm_source, EXCLUDED.utm_source),
       utm_medium    = COALESCE(vendas.utm_medium, EXCLUDED.utm_medium),
       utm_campaign  = COALESCE(vendas.utm_campaign, EXCLUDED.utm_campaign),

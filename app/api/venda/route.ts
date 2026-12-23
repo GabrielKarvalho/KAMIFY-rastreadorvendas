@@ -1,7 +1,8 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, after } from "next/server";
 import { sql, garantirSchema } from "@/lib/db";
 import { iguais } from "@/lib/auth";
 import { registrarVenda, txt, int } from "@/lib/vendas";
+import { recuperarOrigensAntigas, registrarVisita } from "@/lib/origem";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -28,6 +29,8 @@ export async function POST(req: NextRequest) {
 
   await garantirSchema();
   const pay = p?.payment;
+  await registrarVisita("wiapy", txt(pay?.status) ?? "carrinho", p).catch((e) => console.error("[wiapy] visita", e?.message));
+  after(() => recuperarOrigensAntigas().catch((e) => console.error("[origem] antigas", e?.message)));
   await sql`INSERT INTO webhook_log (gateway, payment_id, status, payload)
             VALUES ('wiapy', ${txt(pay?.id)}, ${txt(pay?.status) ?? "carrinho"}, ${JSON.stringify(p)}::jsonb)`;
 
