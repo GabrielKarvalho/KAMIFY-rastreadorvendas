@@ -86,9 +86,19 @@ export function AcoesRecuperacao({
   );
 }
 
-export function Restaurar({ id }: { id: string }) {
+/** Tira um PIX de "Descartados" e devolve para a lista (destino = seção onde ele vai aparecer). */
+export function Restaurar({ id, destino }: { id: string; destino?: string }) {
   const router = useRouter();
-  return <button type="button" className="link-btn azul" onClick={() => acao(id, "restaurar").then(() => router.refresh())}>Restaurar</button>;
+  const [carregando, setCarregando] = useState(false);
+  return (
+    <div className="rec-acoes">
+      <button type="button" className="rec-voltar" disabled={carregando}
+        onClick={() => { setCarregando(true); acao(id, "restaurar").then(() => router.refresh()); }}>
+        {carregando ? "Trazendo de volta…" : "↩ Trazer de volta"}
+      </button>
+      {destino && <small className="muted">Volta para &quot;{destino}&quot;</small>}
+    </div>
+  );
 }
 
 /** Atualiza a página a cada minuto (contagem regressiva e novos PIX). */

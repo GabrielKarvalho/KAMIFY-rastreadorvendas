@@ -48,13 +48,13 @@ export default async function Recuperacao({ searchParams }: { searchParams: Prom
   const fatRec = recuperados.reduce((a, c) => a + num(c.valor_pago), 0);
   const taxa = contatados.length ? (recuperados.length / contatados.length) * 100 : 0;
 
-  const cartao = (p: any, destaque = false) => {
+  const cartao = (p: any, destaque = false, descartado = false) => {
     const idade = num(p.idade_min);
     const msg = montarMensagem(modelos, { ...p, idade_min: idade });
     const pixValido = !!p.pix_code && idade < HORAS_PIX_VALIDO * 60;
     const bumps = Array.isArray(p.orderbumps) ? p.orderbumps : [];
     return (
-      <div key={p.id} className={`rec-card${destaque ? " pronto" : ""}`}>
+      <div key={p.id} className={`rec-card${destaque ? " pronto" : ""}${descartado ? " descartado" : ""}`}>
         <div className="rec-top">
           <div>
             <div className="rec-nome">{p.cliente_nome || "Sem nome"}</div>
@@ -68,6 +68,7 @@ export default async function Recuperacao({ searchParams }: { searchParams: Prom
         <div className="rec-info">
           <span>{p.checkout_titulo || "—"}{bumps.length > 0 && ` + ${bumps.map((b: any) => b.title).join(", ")}`}</span>
           {p.utm_campaign && <span className="muted">📣 {nomeUtm(p.utm_campaign)}</span>}
+          {descartado && <span className="tag bad">Descartado em {hora(p.rec_descartado_em)}</span>}
           <span className={`tag ${pixValido ? "ok" : "muted"}`}>{pixValido ? "PIX na mensagem" : "PIX provavelmente expirado: vai o link do checkout"}</span>
         </div>
         <details className="rec-previa">
@@ -75,7 +76,9 @@ export default async function Recuperacao({ searchParams }: { searchParams: Prom
           <pre>{msg}</pre>
           {pixValido && <pre className="rec-pre-pix">{p.pix_code}</pre>}
         </details>
-        <AcoesRecuperacao id={p.id} wa={telefoneWa(p.cliente_telefone)} email={p.cliente_email} mensagem={msg} pix={pixValido ? p.pix_code : null} />
+        {descartado ? (
+          <Restaurar id={p.id} destino={idade < espera ? "Aguardando" : idade < 48 * 60 ? "Prontos para chamar" : "Mais antigos que 48h"} />
+        ) : <AcoesRecuperacao id={p.id} wa={telefoneWa(p.cliente_telefone)} email={p.cliente_email} mensagem={msg} pix={pixValido ? p.pix_code : null} />}
       </div>
     );
   };
@@ -169,18 +172,8 @@ export default async function Recuperacao({ searchParams }: { searchParams: Prom
       {descartados.length > 0 && (
         <details className="rec-secao rec-dobra">
           <summary>Descartados <span className="cont">{descartados.length}</span></summary>
-          <div className="box sem-pad">
-            <table className="rec-tabela"><tbody>
-              {descartados.map((p) => (
-                <tr key={p.id}>
-                  <td className="nome l">{p.cliente_nome || "Sem nome"}<small>{p.cliente_telefone}</small></td>
-                  <td>{brl(p.valor)}</td>
-                  <td className="muted">{hora(p.criado_em)}</td>
-                  <td><Restaurar id={p.id} /></td>
-                </tr>
-              ))}
-            </tbody></table>
-          </div>
+          <p className="nota rec-nota-desc">Descartou sem querer? Toque em <b>Trazer de volta</b>: o PIX volta para a lista e você pode chamar a pessoa normalmente.</p>
+          <div className="rec-lista">{descartados.map((p) => cartao(p, false, true))}</div>
         </details>
       )}
 

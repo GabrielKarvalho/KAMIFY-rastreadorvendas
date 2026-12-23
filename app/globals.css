@@ -640,3 +640,10 @@ code.gv-url { color: var(--text-2); padding: 6px 8px; line-height: 1.5; }
 .orc-modo { display: flex; background: var(--line-2); border-radius: 7px; padding: 2px; }
 .orc-modo button { border: 0; background: none; border-radius: 5px; padding: 3px 9px; font-size: 12px; font-weight: 500; color: var(--muted); cursor: pointer; }
 .orc-modo button.on { background: var(--panel); color: var(--blue); font-weight: 600; box-shadow: var(--shadow); }
+
+/* recuperação: descartados */
+.rec-card.descartado { opacity: .92; border-style: dashed; }
+.rec-voltar { border: 0; background: var(--blue); color: #fff; border-radius: 11px; padding: 12px 14px; font: inherit; font-weight: 700; font-size: 15px; cursor: pointer; }
+.rec-voltar:hover { filter: brightness(1.06); }
+.rec-voltar:disabled { opacity: .6; cursor: default; }
+.rec-nota-desc { margin: 0 0 12px; }
