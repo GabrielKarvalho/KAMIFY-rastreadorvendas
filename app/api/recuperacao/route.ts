@@ -25,7 +25,9 @@ export async function POST(req: NextRequest) {
   } else if (b.acao === "descartar") {
     await sql`UPDATE vendas SET rec_descartado_em = now() WHERE id = ${id}`;
   } else if (b.acao === "restaurar") {
-    await sql`UPDATE vendas SET rec_descartado_em = NULL, rec_contatado_em = NULL WHERE id = ${id}`;
+    // volta para "Prontos para chamar" (mesmo antigo); sem disparar notificação de novo
+    await sql`UPDATE vendas SET rec_descartado_em = NULL, rec_contatado_em = NULL, rec_voltou_em = now(),
+                rec_notificado_em = COALESCE(rec_notificado_em, now()) WHERE id = ${id} AND status <> 'paid'`;
   } else {
     return NextResponse.json({ ok: false, erro: "ação inválida" }, { status: 400 });
   }

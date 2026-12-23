@@ -84,17 +84,18 @@ const MESMA_PESSOA = (a: string, b: string) => `(
       AND right(regexp_replace(${a}.cliente_telefone, '\\D', '', 'g'), 8) = right(regexp_replace(${b}.cliente_telefone, '\\D', '', 'g'), 8))
 )`;
 
-/** PIX pendentes que ainda podem ser recuperados (sem pagamento posterior e sem PIX mais novo da mesma pessoa). */
+/** PIX pendentes que ainda podem ser recuperados (sem pagamento posterior e sem PIX mais novo da mesma pessoa).
+ *  Os trazidos de volta à mão (rec_voltou_em) aparecem por mais 7 dias, mesmo antigos ou com PIX mais novo. */
 export const SQL_PENDENTES = `
   SELECT v.id, v.valor, v.checkout_titulo, v.orderbumps, v.cliente_nome, v.cliente_email, v.cliente_telefone,
-         v.criado_em, v.rec_contatado_em, v.rec_descartado_em, v.rec_notificado_em, v.utm_campaign,
+         v.criado_em, v.rec_contatado_em, v.rec_descartado_em, v.rec_notificado_em, v.rec_voltou_em, v.utm_campaign,
          v.raw->'payment'->'pix_boleto'->>'code' AS pix_code,
          extract(epoch FROM now() - v.criado_em) / 60 AS idade_min
   FROM vendas v
   WHERE v.metodo = 'pix' AND v.status = 'unpaid'
-    AND v.criado_em > now() - interval '${DIAS_LISTA} days'
+    AND (v.criado_em > now() - interval '${DIAS_LISTA} days' OR v.rec_voltou_em > now() - interval '${DIAS_LISTA} days')
     AND NOT EXISTS (SELECT 1 FROM vendas p WHERE p.status = 'paid' AND p.criado_em > now() - interval '30 days' AND ${MESMA_PESSOA("p", "v")})
-    AND NOT EXISTS (SELECT 1 FROM vendas n WHERE n.id <> v.id AND n.metodo = 'pix' AND n.criado_em > v.criado_em AND ${MESMA_PESSOA("n", "v")})`;
+    AND (v.rec_voltou_em > now() - interval '${DIAS_LISTA} days' OR NOT EXISTS (SELECT 1 FROM vendas n WHERE n.id <> v.id AND n.metodo = 'pix' AND n.criado_em > v.criado_em AND ${MESMA_PESSOA("n", "v")}))`;
 
 /** Contatados nos últimos dias e se pagaram depois do contato. */
 export const SQL_CONTATADOS = `
@@ -141,7 +142,7 @@ export async function contarProntos(minutos?: number) {
   const espera = minutos ?? (await lerMinutos());
   const [r] = (await sql.query(
     `SELECT count(*) AS n FROM (${SQL_PENDENTES}) x
-     WHERE x.idade_min >= ${espera} AND x.idade_min < 48 * 60
+     WHERE x.idade_min >= ${espera} AND (x.idade_min < 48 * 60 OR x.rec_voltou_em IS NOT NULL)
        AND x.rec_contatado_em IS NULL AND x.rec_descartado_em IS NULL`,
   )) as any[];
   return Number(r?.n || 0);

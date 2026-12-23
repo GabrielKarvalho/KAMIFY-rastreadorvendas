@@ -159,6 +159,7 @@ export function garantirSchema() {
       await sql`ALTER TABLE vendas ADD COLUMN IF NOT EXISTS rec_contatado_em TIMESTAMPTZ`;
       await sql`ALTER TABLE vendas ADD COLUMN IF NOT EXISTS rec_descartado_em TIMESTAMPTZ`;
       await sql`ALTER TABLE vendas ADD COLUMN IF NOT EXISTS rec_notificado_em TIMESTAMPTZ`;
+      await sql`ALTER TABLE vendas ADD COLUMN IF NOT EXISTS rec_voltou_em TIMESTAMPTZ`; // trazido de volta à mão
       await sql`
         CREATE TABLE IF NOT EXISTS push_inscricoes (
           endpoint   TEXT PRIMARY KEY,

@@ -39,9 +39,10 @@ export default async function Recuperacao({ searchParams }: { searchParams: Prom
   const esperaTxt = tempoTxt(espera);
 
   const livres = pendentes.filter((p) => !p.rec_contatado_em && !p.rec_descartado_em);
-  const prontos = livres.filter((p) => num(p.idade_min) >= espera && num(p.idade_min) < 48 * 60);
-  const aguardando = livres.filter((p) => num(p.idade_min) < espera);
-  const antigos = livres.filter((p) => num(p.idade_min) >= 48 * 60);
+  // trazidos de volta à mão vão direto para "Prontos para chamar", mesmo antigos
+  const prontos = livres.filter((p) => p.rec_voltou_em || (num(p.idade_min) >= espera && num(p.idade_min) < 48 * 60));
+  const aguardando = livres.filter((p) => !p.rec_voltou_em && num(p.idade_min) < espera);
+  const antigos = livres.filter((p) => !p.rec_voltou_em && num(p.idade_min) >= 48 * 60);
   const descartados = pendentes.filter((p) => p.rec_descartado_em);
 
   const recuperados = contatados.filter((c) => c.valor_pago != null);
@@ -77,7 +78,7 @@ export default async function Recuperacao({ searchParams }: { searchParams: Prom
           {pixValido && <pre className="rec-pre-pix">{p.pix_code}</pre>}
         </details>
         {descartado ? (
-          <Restaurar id={p.id} destino={idade < espera ? "Aguardando" : idade < 48 * 60 ? "Prontos para chamar" : "Mais antigos que 48h"} />
+          <Restaurar id={p.id} destino="Prontos para chamar" />
         ) : <AcoesRecuperacao id={p.id} wa={telefoneWa(p.cliente_telefone)} email={p.cliente_email} mensagem={msg} pix={pixValido ? p.pix_code : null} />}
       </div>
     );
@@ -137,7 +138,7 @@ export default async function Recuperacao({ searchParams }: { searchParams: Prom
           <div className="box sem-pad">
             <div className="scroll">
               <table className="rec-tabela">
-                <thead><tr><th className="l">Cliente</th><th>Valor</th><th>Chamado em</th><th>Resultado</th><th></th><th></th></tr></thead>
+                <thead><tr><th className="l">Cliente</th><th>Valor</th><th>Chamado em</th><th>Resultado</th><th></th></tr></thead>
                 <tbody>
                   {contatados.map((c) => {
                     const pend = pendentes.find((p) => p.id === c.id);
@@ -146,16 +147,15 @@ export default async function Recuperacao({ searchParams }: { searchParams: Prom
                         <td className="nome l">{c.cliente_nome || "Sem nome"}<small>{c.cliente_telefone}</small></td>
                         <td>{brl(c.valor)}</td>
                         <td className="muted">{hora(c.rec_contatado_em)}</td>
-                        <td>{c.valor_pago != null ? <span className="tag ok">Pagou {brl(c.valor_pago)}</span> : pend ? <span className="tag wait">Aguardando</span> : <span className="tag muted">Sem pagamento</span>}</td>
+                        <td><span className="rec-res">
+                          {c.valor_pago != null ? <span className="tag ok">Pagou {brl(c.valor_pago)}</span> : pend ? <span className="tag wait">Aguardando</span> : <span className="tag muted">Sem pagamento</span>}
+                          {c.valor_pago == null && <Restaurar id={c.id} icone destino="Prontos para chamar" />}
+                        </span></td>
                         <td>{pend && c.valor_pago == null && (
                           <AcoesRecuperacao id={c.id} contatado wa={telefoneWa(c.cliente_telefone)} email={c.cliente_email}
                             mensagem={montarMensagem(modelos, { ...pend, idade_min: num(pend.idade_min) })}
                             pix={pend.pix_code && num(pend.idade_min) < HORAS_PIX_VALIDO * 60 ? pend.pix_code : null} />
                         )}</td>
-                        <td className="rec-td-ic">{pend && c.valor_pago == null && (() => {
-                          const idade = num(pend.idade_min);
-                          return <Restaurar id={c.id} icone destino={idade < espera ? "Aguardando" : idade < 48 * 60 ? "Prontos para chamar" : "Mais antigos que 48h"} />;
-                        })()}</td>
                       </tr>
                     );
                   })}
