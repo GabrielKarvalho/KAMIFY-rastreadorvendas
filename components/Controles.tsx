@@ -72,6 +72,14 @@ export function EditaOrcamento({ id, valor, tipo }: { id: string; valor: number;
   const [texto, setTexto] = useState((valor / 100).toFixed(2).replace(".", ","));
   const [carregando, setCarregando] = useState(false);
   const [erro, setErro] = useState("");
+  // atalhos em % ou em R$; a última escolha fica lembrada neste navegador
+  const [modo, setModo] = useState<"pct" | "valor">(() => {
+    try { return localStorage.getItem("orc-modo") === "valor" ? "valor" : "pct"; } catch { return "pct"; }
+  });
+  const trocarModo = (m: "pct" | "valor") => {
+    setModo(m);
+    try { localStorage.setItem("orc-modo", m); } catch { /* sem armazenamento */ }
+  };
 
   const novo = Math.round(Number(texto.replace(/\./g, "").replace(",", ".")) * 100);
   const valido = Number.isFinite(novo) && novo >= 100;
@@ -93,6 +101,7 @@ export function EditaOrcamento({ id, valor, tipo }: { id: string; valor: number;
     }
   };
   const ajusta = (pct: number) => setTexto(((atual * (1 + pct / 100)) / 100).toFixed(2).replace(".", ","));
+  const soma = (reais: number) => setTexto(((atual + reais * 100) / 100).toFixed(2).replace(".", ","));
 
   if (!editando) {
     return (
@@ -117,10 +126,14 @@ export function EditaOrcamento({ id, valor, tipo }: { id: string; valor: number;
           }}
         />
       </span>
+      <span className="orc-modo" role="group" aria-label="Aumentar por">
+        <button type="button" className={modo === "pct" ? "on" : ""} onClick={() => trocarModo("pct")}>Porcentagem</button>
+        <button type="button" className={modo === "valor" ? "on" : ""} onClick={() => trocarModo("valor")}>Valor</button>
+      </span>
       <span className="orc-rapido">
-        {[20, 30, 50, 100].map((p) => (
-          <button type="button" key={p} onClick={() => ajusta(p)}>{p > 0 ? "+" : ""}{p}%</button>
-        ))}
+        {modo === "pct"
+          ? [20, 30, 50, 100].map((p) => <button type="button" key={p} onClick={() => ajusta(p)}>+{p}%</button>)
+          : [10, 15, 20, 30].map((v) => <button type="button" key={v} onClick={() => soma(v)}>+R$ {v}</button>)}
       </span>
       {valido && novo !== atual && (
         <small className={delta > 0 ? "verde" : "vermelho"}>
