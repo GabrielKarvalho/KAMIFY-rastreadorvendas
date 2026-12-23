@@ -87,9 +87,16 @@ export function AcoesRecuperacao({
 }
 
 /** Tira um PIX de "Descartados" e devolve para a lista (destino = seção onde ele vai aparecer). */
-export function Restaurar({ id, destino }: { id: string; destino?: string }) {
+export function Restaurar({ id, destino, icone }: { id: string; destino?: string; icone?: boolean }) {
   const router = useRouter();
   const [carregando, setCarregando] = useState(false);
+  if (icone) {
+    return (
+      <button type="button" className={`rec-voltar-ic${carregando ? " carregando" : ""}`} disabled={carregando}
+        title={`Trazer de volta${destino ? ` para "${destino}"` : ""}`} aria-label="Trazer de volta para a lista"
+        onClick={() => { setCarregando(true); acao(id, "restaurar").then(() => router.refresh()); }}>↩</button>
+    );
+  }
   return (
     <div className="rec-acoes">
       <button type="button" className="rec-voltar" disabled={carregando}

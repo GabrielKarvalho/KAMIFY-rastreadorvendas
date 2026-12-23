@@ -647,3 +647,7 @@ code.gv-url { color: var(--text-2); padding: 6px 8px; line-height: 1.5; }
 .rec-voltar:hover { filter: brightness(1.06); }
 .rec-voltar:disabled { opacity: .6; cursor: default; }
 .rec-nota-desc { margin: 0 0 12px; }
+.rec-td-ic { width: 1%; padding-left: 0 !important; }
+.rec-voltar-ic { width: 32px; height: 32px; border: 1px solid var(--line); background: var(--panel); border-radius: 8px; color: var(--blue); font-size: 16px; font-weight: 700; cursor: pointer; line-height: 1; }
+.rec-voltar-ic:hover { border-color: var(--blue); background: var(--blue-soft); }
+.rec-voltar-ic.carregando { opacity: .5; }

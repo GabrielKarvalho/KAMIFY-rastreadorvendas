@@ -137,7 +137,7 @@ export default async function Recuperacao({ searchParams }: { searchParams: Prom
           <div className="box sem-pad">
             <div className="scroll">
               <table className="rec-tabela">
-                <thead><tr><th className="l">Cliente</th><th>Valor</th><th>Chamado em</th><th>Resultado</th><th></th></tr></thead>
+                <thead><tr><th className="l">Cliente</th><th>Valor</th><th>Chamado em</th><th>Resultado</th><th></th><th></th></tr></thead>
                 <tbody>
                   {contatados.map((c) => {
                     const pend = pendentes.find((p) => p.id === c.id);
@@ -152,6 +152,10 @@ export default async function Recuperacao({ searchParams }: { searchParams: Prom
                             mensagem={montarMensagem(modelos, { ...pend, idade_min: num(pend.idade_min) })}
                             pix={pend.pix_code && num(pend.idade_min) < HORAS_PIX_VALIDO * 60 ? pend.pix_code : null} />
                         )}</td>
+                        <td className="rec-td-ic">{pend && c.valor_pago == null && (() => {
+                          const idade = num(pend.idade_min);
+                          return <Restaurar id={c.id} icone destino={idade < espera ? "Aguardando" : idade < 48 * 60 ? "Prontos para chamar" : "Mais antigos que 48h"} />;
+                        })()}</td>
                       </tr>
                     );
                   })}
