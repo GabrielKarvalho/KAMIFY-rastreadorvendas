@@ -654,3 +654,19 @@ code.gv-url { color: var(--text-2); padding: 6px 8px; line-height: 1.5; }
 .rec-res { display: inline-flex; align-items: center; gap: 8px; }
 .ja-comprou { display: block; margin-top: 4px; color: var(--green) !important; font-weight: 600; font-size: 11.5px; }
 .rec-motivo { margin-top: 6px; white-space: normal; }
+
+/* ---------- menu lateral recolhido (só no computador) ---------- */
+.menu-btn { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 32px; height: 32px; margin: 0 -6px 0 auto; padding: 0; background: transparent; border: 0; border-radius: 8px; color: var(--side-icon); cursor: pointer; }
+.menu-btn:hover { background: var(--line-2); color: var(--text); }
+@media (min-width: 901px) {
+  html[data-menu="recolhido"] .app { grid-template-columns: 72px 1fr; background: linear-gradient(to right, var(--panel) 72px, var(--bg) 72px); }
+  html[data-menu="recolhido"] .side { padding: 26px 10px; }
+  html[data-menu="recolhido"] .logo { flex-direction: column; gap: 14px; padding: 0 0 18px; }
+  html[data-menu="recolhido"] .logo > span,
+  html[data-menu="recolhido"] .side nav a span,
+  html[data-menu="recolhido"] .side .tema-btn span { display: none; }
+  html[data-menu="recolhido"] .menu-btn { margin: 0; }
+  html[data-menu="recolhido"] .side nav a { justify-content: center; padding: 13px 0; }
+  html[data-menu="recolhido"] .sair { padding: 0; }
+  html[data-menu="recolhido"] .sair button { padding: 9px 4px; font-size: 13px; }
+}

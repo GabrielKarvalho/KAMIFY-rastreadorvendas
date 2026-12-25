@@ -1,4 +1,5 @@
 "use client";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import Logo from "@/components/Logo";
 import { usePathname, useSearchParams } from "next/navigation";
@@ -32,6 +33,20 @@ export default function Sidebar() {
   }
   const qs = manter.toString();
 
+  // menu recolhido no computador (a escolha fica salva neste navegador)
+  const [recolhido, setRecolhido] = useState(false);
+  useEffect(() => setRecolhido(document.documentElement.dataset.menu === "recolhido"), []);
+  const alternarMenu = () => {
+    const novo = !recolhido;
+    if (novo) document.documentElement.dataset.menu = "recolhido";
+    else delete document.documentElement.dataset.menu;
+    setRecolhido(novo);
+    try {
+      localStorage.setItem("kamify-menu", novo ? "recolhido" : "aberto");
+    } catch {}
+  };
+  const rotuloMenu = recolhido ? "Expandir menu" : "Recolher menu";
+
   const icone = (k: string) => (
     <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
       {ICONES[k]}
@@ -54,16 +69,22 @@ export default function Sidebar() {
       <div className="logo">
         <Logo tamanho={30} />
         <span>KAMI<b>FY</b></span>
+        <button type="button" className="menu-btn" onClick={alternarMenu} aria-label={rotuloMenu} aria-expanded={!recolhido} title={rotuloMenu}>
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+            <rect x="3" y="4" width="18" height="16" rx="2.5" />
+            <path d={recolhido ? "M9 4v16M13.5 9.5 16 12l-2.5 2.5" : "M9 4v16M16 9.5 13.5 12l2.5 2.5"} />
+          </svg>
+        </button>
       </div>
       <nav>
         {ITENS.map((it) => {
           const ativo = it.href === "/painel" ? path === "/painel" : path.startsWith(it.href);
           return (
-            <Link key={it.href} href={qs ? `${it.href}?${qs}` : it.href} className={ativo ? "on" : ""}>
+            <Link key={it.href} href={qs ? `${it.href}?${qs}` : it.href} className={ativo ? "on" : ""} aria-label={it.rotulo} title={recolhido ? it.rotulo : undefined}>
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
                 {ICONES[it.icone]}
               </svg>
-              {it.rotulo}
+              <span>{it.rotulo}</span>
             </Link>
           );
         })}
